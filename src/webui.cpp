@@ -1,12 +1,25 @@
+/**
+ * @file webui.cpp
+ * @brief Implementation of the Wi-Fi status dashboard (see webui.h for the
+ *        public API).
+ *
+ * The entire web page (HTML/CSS/JS) is stored as one PROGMEM string and
+ * served verbatim from flash -- there is no SPIFFS/LittleFS filesystem
+ * involved, which keeps deployment to "flash the firmware" with no separate
+ * file-upload step.
+ */
 #include "webui.h"
 #include "config.h"
 #include <WiFi.h>
 #include <WebServer.h>
 
 static WebServer server(80);
-static GenState  gState;
+static GenState  gState;   ///< Process-wide mirror of the last state passed to WebUI::update().
 
 // ── HTML page (stored in flash) ──────────────────────────────────────────────
+// PROGMEM keeps this out of RAM (it's only ever read via send_P, never
+// modified), which matters because the whole page/script is embedded as one
+// string literal here rather than loaded from a filesystem.
 static const char PAGE_HTML[] PROGMEM = R"rawhtml(
 <!DOCTYPE html>
 <html>
@@ -25,6 +38,10 @@ static const char PAGE_HTML[] PROGMEM = R"rawhtml(
 <div id="info">Loading...</div>
 <canvas id="wave" width="480" height="120"></canvas>
 <script>
+// Client-side only: draws an illustrative waveform shape based on the
+// reported type. This is NOT a real-time trace of the analog output --
+// there is no data acquisition/feedback path from the circuit into the
+// ESP32, so this is purely a schematic preview for the viewer's benefit.
 const canvas = document.getElementById('wave');
 const ctx    = canvas.getContext('2d');
 const info   = document.getElementById('info');
@@ -49,6 +66,9 @@ function drawWave(type) {
   ctx.stroke();
 }
 
+// Polls the device every 200ms rather than using a push mechanism
+// (WebSocket/SSE) -- simplest approach for a read-only dashboard; revisit if
+// a future version adds low-latency browser-driven control.
 async function poll() {
   try {
     const r = await fetch('/state');
@@ -72,10 +92,14 @@ poll();
 
 // ── Handler helpers ──────────────────────────────────────────────────────────
 
+/// Serves the static dashboard page (GET /).
 static void handleRoot() {
     server.send_P(200, "text/html", PAGE_HTML);
 }
 
+/// Serves the current generator state as JSON (GET /state), polled by the
+/// dashboard's JS every 200ms. No POST/control endpoint exists yet -- see
+/// webui.h and readme.md for why the dashboard is currently read-only.
 static void handleState() {
     char buf[128];
     snprintf(buf, sizeof(buf),
@@ -91,8 +115,14 @@ static void handleState() {
 // ── Public API ───────────────────────────────────────────────────────────────
 
 void WebUI::begin(const GenState& initialState) {
+    // Note: state is tracked in the file-scope `gState` (read by the free
+    // handler functions below), not in the `_state` member declared in
+    // webui.h -- `_state` is currently unused/write-only dead storage.
     gState = initialState;
 
+    // softAP (rather than joining an existing network) so the dashboard is
+    // reachable anywhere with no router/credentials setup beyond connecting
+    // to this device's own AP.
     WiFi.softAP(WIFI_AP_SSID, WIFI_AP_PASS);
     Serial.printf("[WIFI] AP up  SSID=%s  IP=%s\n",
                   WIFI_AP_SSID, WiFi.softAPIP().toString().c_str());
@@ -103,9 +133,14 @@ void WebUI::begin(const GenState& initialState) {
 }
 
 void WebUI::update(const GenState& s) {
+    // handleState() reads the file-scope gState (not _state) since it's a
+    // free function registered as a server callback and has no access to
+    // this WebUI instance.
     gState = s;
 }
 
 void WebUI::handle() {
+    // Non-blocking: processes at most one pending client request per call,
+    // so it's safe (and required) to call this every main-loop iteration.
     server.handleClient();
 }
