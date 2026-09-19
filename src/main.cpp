@@ -1,3 +1,13 @@
+/**
+ * @file main.cpp
+ * @brief Top-level wiring for the ESP32 function generator.
+ *
+ * Owns the one canonical InputState and mediates between "what the physical
+ * controls say" (Inputs) and "what the hardware drivers are told"
+ * (DDS, AnalogCtrl), plus keeps the local display and web dashboard mirrors
+ * in sync. No module here talks to another module's hardware directly --
+ * every cross-module interaction happens through this file.
+ */
 #include <Arduino.h>
 #include <SPI.h>
 #include "config.h"
@@ -18,6 +28,9 @@ static Display    disp;
 static Inputs     inputs(PIN_POT_FREQ, PIN_POT_GAIN, PIN_POT_OFFSET, PIN_BTN_WAVE);
 static WebUI      webui;
 
+// The single canonical record of "what the generator should currently be
+// doing." Inputs::poll() updates this from the physical controls each loop;
+// setup()/loop() then push any changes out to the DDS/pots/display/web UI.
 static InputState ist = {
     .freqHz   = 1000.0f,
     .gain     = 128,
@@ -28,11 +41,14 @@ static InputState ist = {
 
 void setup() {
     Serial.begin(115200);
-    delay(200);
+    delay(200);   // let the USB-serial bridge settle before the first println
     Serial.println("\n[MAIN] Function Generator booting...");
 
     vspi.begin(PIN_SPI_SCK, PIN_SPI_MISO, PIN_SPI_MOSI);
 
+    // Bring up the DDS first and load it with the InputState defaults above,
+    // so the analog output is already correct before anything else
+    // (display, web server) starts reporting state to a user.
     dds.begin();
     dds.setFrequency(ist.freqHz);
     dds.setWaveform(ist.waveform);
@@ -44,6 +60,9 @@ void setup() {
     disp.begin();
     disp.update(ist.freqHz, ist.waveform, ist.gain, ist.offset, dds.isEnabled());
 
+    // Must run after the pots/frequency defaults above are known-applied, so
+    // the very first ADC reading isn't compared against stale zero-valued
+    // buffers (see Inputs::begin()'s buffer pre-fill).
     inputs.begin();
 
     GenState gs = {ist.freqHz, ist.waveform, ist.gain, ist.offset, dds.isEnabled()};
@@ -53,9 +72,18 @@ void setup() {
 }
 
 void loop() {
+    // Always service HTTP first so the dashboard stays responsive even if
+    // nothing on the physical controls has changed this iteration.
     webui.handle();
 
     if (inputs.poll(ist)) {
+        // inputs.poll() already applies its own hysteresis before reporting
+        // `changed`, but each hardware driver is only re-written here if its
+        // own currently-applied value actually differs from the new
+        // InputState value -- this second check is what keeps, e.g., a
+        // waveform-only button press from also re-writing the frequency
+        // register on the same iteration.
+
         // ── Apply frequency ────────────────────────────────────────────
         if (fabsf(ist.freqHz - dds.getFrequency()) > 1.0f) {
             dds.setFrequency(ist.freqHz);
@@ -77,6 +105,10 @@ void loop() {
         }
 
         // ── Push to display and web UI ─────────────────────────────────
+        // Both are refreshed unconditionally whenever anything changed,
+        // rather than being split per-field like the hardware writes above,
+        // since a full redraw/JSON response is cheap compared to the SPI
+        // writes above.
         disp.update(ist.freqHz, ist.waveform, ist.gain, ist.offset, dds.isEnabled());
 
         GenState gs = {ist.freqHz, ist.waveform, ist.gain, ist.offset, dds.isEnabled()};
