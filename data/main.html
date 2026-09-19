@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ESP32 Waveform Generator</title>
+    <style>
+        :root {
+            --bg: #0f172a;
+            --panel: #1e293b;
+            --accent: #38bdf8;
+            --text: #f8fafc;
+            --muted: #94a3b8;
+            --active: #0284c7;
+        }
+
+        * {
+            box-sizing: border-box;
+            font-family: system-ui, -apple-system, sans-serif;
+        }
+
+        body {
+            background: var(--bg);
+            color: var(--text);
+            display: flex;
+            justify-content: center;
+            padding: 20px;
+            margin: 0;
+        }
+
+        .card {
+            background: var(--panel);
+            border-radius: 16px;
+            padding: 24px;
+            width: 100%;
+            max-width: 480px;
+            box-shadow: 0 10px 25px rgba(0, 0, 0, 0.5);
+        }
+
+        .header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 20px;
+        }
+
+        .status {
+            font-size: 0.8rem;
+            padding: 4px 10px;
+            border-radius: 999px;
+            background: #ef4444;
+        }
+
+        .status.connected {
+            background: #22c55e;
+        }
+
+        canvas {
+            background: #0b1120;
+            border-radius: 10px;
+            width: 100%;
+            height: 120px;
+            margin-bottom: 20px;
+        }
+
+        .btn-group {
+            display: flex;
+            gap: 8px;
+            margin-bottom: 20px;
+        }
+
+        .btn-group button {
+            flex: 1;
+            padding: 10px;
+            background: #334155;
+            border: none;
+            border-radius: 8px;
+            color: var(--muted);
+            cursor: pointer;
+            font-weight: 600;
+        }
+
+        .btn-group button.active {
+            background: var(--accent);
+            color: var(--bg);
+        }
+
+        .control-group {
+            margin-bottom: 16px;
+        }
+
+        .label-row {
+            display: flex;
+            justify-content: space-between;
+            margin-bottom: 6px;
+            font-size: 0.9rem;
+            color: var(--muted);
+        }
+
+        input[type=range] {
+            width: 100%;
+            accent-color: var(--accent);
+        }
+
+        input[type=number] {
+            width: 100%;
+            padding: 8px;
+            border-radius: 6px;
+            border: 1px solid #475569;
+            background: #0b1120;
+            color: var(--text);
+            margin-top: 4px;
+        }
+    </style>
+</head>
+
+<body>
+    <div class="card">
+        <div class="header">
+            <h2 style="margin: 0; font-size: 1.25rem;">Signal Generator</h2>
+            <span id="wsStatus" class="status">Offline</span>
+        </div>
+
+        <canvas id="scopeCanvas"></canvas>
+
+        <div class="btn-group" id="waveformSelect">
+            <button class="active" onclick="setWave('SINE')">Sine</button>
+            <button onclick="setWave('TRIANGLE')">Triangle</button>
+            <button onclick="setWave('SQUARE')">Square</button>
+        </div>
+
+        <div class="control-group">
+            <div class="label-row">
+                <span>Frequency</span>
+                <span id="freqVal">1,000 Hz</span>
+            </div>
+            <input type="range" id="freqSlider" min="1" max="100000" value="1000" oninput="updateFreq(this.value)">
+            <input type="number" id="freqInput" value="1000" min="1" max="12500000" onchange="updateFreq(this.value)">
+        </div>
+
+        <div class="control-group">
+            <div class="label-row">
+                <span>Amplitude (Vpp)</span>
+                <span id="ampVal">0.65 V</span>
+            </div>
+            <input type="range" id="ampSlider" min="0.05" max="3.3" step="0.05" value="0.65"
+                oninput="updateAmp(this.value)">
+        </div>
+    </div>
+
+    <script>
+        let ws;
+        let state = { wave: 'SINE', freq: 1000, amp: 0.65 };
+
+        function connectWS() {
+            ws = new WebSocket(`ws://${location.host}/ws`);
+            ws.onopen = () => {
+                document.getElementById('wsStatus').innerText = 'Connected';
+                document.getElementById('wsStatus').classList.add('connected');
+                sendUpdate();
+            };
+            ws.onclose = () => {
+                document.getElementById('wsStatus').innerText = 'Disconnected';
+                document.getElementById('wsStatus').classList.remove('connected');
+                setTimeout(connectWS, 2000);
+            };
+        }
+
+        function sendUpdate() {
+            if (ws && ws.readyState === WebSocket.OPEN) {
+                ws.send(JSON.stringify(state));
+            }
+            drawScope();
+        }
+
+        function setWave(type) {
+            state.wave = type;
+            document.querySelectorAll('#waveformSelect button').forEach(b => {
+                b.classList.toggle('active', b.innerText.toUpperCase() === type);
+            });
+            sendUpdate();
+        }
+
+        function updateFreq(val) {
+            state.freq = Number(val);
+            document.getElementById('freqSlider').value = val;
+            document.getElementById('freqInput').value = val;
+            document.getElementById('freqVal').innerText = Number(val).toLocaleString() + ' Hz';
+            sendUpdate();
+        }
+
+        function updateAmp(val) {
+            state.amp = Number(val);
+            document.getElementById('ampVal').innerText = Number(val).toFixed(2) + ' V';
+            sendUpdate();
+        }
+
+        function drawScope() {
+            const c = document.getElementById('scopeCanvas');
+            const ctx = c.getContext('2d');
+            ctx.clearRect(0, 0, c.width, c.height);
+            ctx.strokeStyle = '#38bdf8';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            for (let x = 0; x < c.width; x++) {
+                let t = (x / c.width) * 4 * Math.PI;
+                let y = 0;
+                if (state.wave === 'SINE') y = Math.sin(t);
+                else if (state.wave === 'TRIANGLE') y = (2 / Math.PI) * Math.asin(Math.sin(t));
+                else if (state.wave === 'SQUARE') y = Math.sign(Math.sin(t));
+                let canvasY = (c.height / 2) - y * (c.height * 0.35 * (state.amp / 3.3));
+                x === 0 ? ctx.moveTo(x, canvasY) : ctx.lineTo(x, canvasY);
+            }
+            ctx.stroke();
+        }
+
+        window.onload = () => {
+            document.getElementById('scopeCanvas').width = 400;
+            document.getElementById('scopeCanvas').height = 120;
+            drawScope();
+            connectWS();
+        };
+    </script>
+</body>
+
+</html>
