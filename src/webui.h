@@ -4,22 +4,15 @@
  *        generator.
  *
  * Hosts a SoftAP (no external router required) and a small HTTP server that
- * serves a self-contained status page. As of this version the dashboard is
- * READ-ONLY: it mirrors the generator's current state for remote viewing but
- * has no endpoints to change frequency/waveform/gain/offset from the
- * browser -- all control still happens at the physical pots/button.
+ * serves a self-contained status page. The dashboard is READ-ONLY: it mirrors
+ * the generator's state (set once, in main.cpp, from hardcoded variables) for
+ * remote viewing; there are no endpoints to change it from the browser.
  */
 #pragma once
 #include <Arduino.h>
-#include "dds.h"
+#include "waveform.h"
 
-/**
- * @brief Plain-data snapshot of everything the web dashboard reports.
- *
- * Deliberately mirrors InputState's fields (plus `enabled`, which InputState
- * doesn't track) rather than reusing it directly, keeping the web-facing
- * representation decoupled from the input-handling one.
- */
+/// Plain-data snapshot of everything the web dashboard reports.
 struct GenState {
     float    freqHz;
     Waveform waveform;
@@ -47,10 +40,11 @@ public:
      * @brief Refresh the state mirrored to web clients.
      * @param s Latest generator state to report via the /state endpoint.
      *
-     * Call whenever the generator's state actually changes (mirrors the same
-     * "only on change" pattern used for the DDS/pots/OLED in main.cpp) --
-     * keeps the local copy fresh for the next /state request without doing
-     * any network I/O itself.
+     * Not currently called after begin() -- main.cpp sets the generator's
+     * parameters once at boot and never changes them at runtime, so
+     * WebUI::begin()'s initial state is the only state ever reported. Kept
+     * as a public method for whenever the generator's state can change
+     * again (e.g. real control endpoints or physical inputs return).
      */
     void update(const GenState& s);
 

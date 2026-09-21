@@ -1,0 +1,150 @@
+/**
+ * @file dacwave.cpp
+ * @brief Implementation of the internal-DAC software DDS (see dacwave.h).
+ *
+ * DDS math: a 32-bit phase accumulator increments by `_phaseInc` every
+ * sample; the top 8 bits of the accumulator index a 256-entry lookup table.
+ *   phaseInc = round(freq * 2^32 / DAC_SAMPLE_RATE_HZ)
+ *   tableIndex = phase >> 24
+ * This gives exact frequency resolution of DAC_SAMPLE_RATE_HZ / 2^32 Hz
+ * (a small fraction of a Hz at the sample rates used here) and, as with any
+ * fixed-table DDS, fewer effective samples per cycle (more harmonic
+ * distortion) as the requested frequency approaches DAC_SAMPLE_RATE_HZ / 2.
+ *
+ * Gain/offset are applied per-sample after the table lookup (see genTask):
+ * the raw table value is scaled around its 128 mid-point by gain/255, then
+ * shifted by offset-128, then clamped back to the DAC's 0-255 range.
+ */
+#include "dacwave.h"
+#include "config.h"
+#include <driver/i2s.h>
+#include <freertos/FreeRTOS.h>
+#include <freertos/task.h>
+#include <math.h>
+
+namespace {
+
+// One lookup table per Waveform value, built once in begin() and read-only
+// for the lifetime of the program after that -- safe to share with the
+// generator task without any locking.
+uint8_t g_tables[3][DAC_TABLE_SIZE];
+
+void buildTables() {
+    for (int i = 0; i < DAC_TABLE_SIZE; i++) {
+        float phase = (float)i / (float)DAC_TABLE_SIZE; // 0.0 .. 1.0 through one cycle
+
+        // SINE: centered at 128, full 8-bit swing.
+        g_tables[(int)Waveform::SINE][i] =
+            (uint8_t)lroundf(127.5f + 127.5f * sinf(2.0f * PI * phase));
+
+        // TRIANGLE: linear ramp 0->255 over the first half, 255->0 over the second.
+        g_tables[(int)Waveform::TRIANGLE][i] =
+            (uint8_t)(phase < 0.5f
+                ? lroundf(510.0f * phase)
+                : lroundf(510.0f * (1.0f - phase)));
+
+        // SQUARE: high for the first half of the cycle, low for the second --
+        // matches the AD9833 driver's 50% duty square wave.
+        g_tables[(int)Waveform::SQUARE][i] = (phase < 0.5f) ? 255 : 0;
+    }
+}
+
+} // namespace
+
+void DacWave::genTask(void* param) {
+    DacWave* self = static_cast<DacWave*>(param);
+
+    // Stereo (L+R), 16-bit-per-channel buffer: I2S built-in DAC mode always
+    // moves 16-bit stereo frames, using only the top 8 bits of each 16-bit
+    // sample as the actual DAC value. Both channels are filled with the same
+    // sample since GPIO25/GPIO26 are meant to carry the same signal.
+    static int16_t buf[DAC_BUF_SAMPLES * 2];
+    uint32_t phase = 0;
+
+    for (;;) {
+        const uint32_t inc    = self->_phaseInc.load(std::memory_order_relaxed);
+        const uint8_t  wf     = self->_waveformIdx.load(std::memory_order_relaxed);
+        const uint8_t  gain   = self->_gain.load(std::memory_order_relaxed);
+        const int      offset = (int)self->_offset.load(std::memory_order_relaxed) - 128;
+        const bool     en     = self->_enabled.load(std::memory_order_relaxed);
+        const uint8_t* table  = g_tables[wf];
+
+        for (int i = 0; i < DAC_BUF_SAMPLES; i++) {
+            int raw = table[phase >> 24] - 128;                 // -128..127, centered
+            int scaled = 128 + (raw * gain) / 255 + offset;      // apply gain then offset
+            uint8_t sample = en ? (uint8_t)constrain(scaled, 0, 255) : 128; // 128 = mid-scale (muted)
+            int16_t s16 = (int16_t)((uint16_t)sample << 8);
+            buf[2 * i]     = s16; // left  -> GPIO26
+            buf[2 * i + 1] = s16; // right -> GPIO25
+            phase += inc;
+        }
+
+        // Blocks until the DMA engine has room for another buffer's worth of
+        // samples -- this is what paces the task at DAC_SAMPLE_RATE_HZ
+        // without it needing its own timer.
+        size_t written = 0;
+        i2s_write(I2S_NUM_0, buf, sizeof(buf), &written, portMAX_DELAY);
+    }
+}
+
+void DacWave::begin() {
+    buildTables();
+
+    i2s_config_t cfg = {};
+    cfg.mode = (i2s_mode_t)(I2S_MODE_MASTER | I2S_MODE_TX | I2S_MODE_DAC_BUILT_IN);
+    cfg.sample_rate = DAC_SAMPLE_RATE_HZ;
+    cfg.bits_per_sample = I2S_BITS_PER_SAMPLE_16BIT;
+    cfg.channel_format = I2S_CHANNEL_FMT_RIGHT_LEFT;
+    cfg.communication_format = I2S_COMM_FORMAT_STAND_MSB;
+    cfg.intr_alloc_flags = ESP_INTR_FLAG_LEVEL1;
+    cfg.dma_buf_count = 4;
+    cfg.dma_buf_len = DAC_BUF_SAMPLES;
+    cfg.use_apll = false;
+
+    i2s_driver_install(I2S_NUM_0, &cfg, 0, nullptr);
+    i2s_set_pin(I2S_NUM_0, nullptr);              // required even in built-in DAC mode
+    i2s_set_dac_mode(I2S_DAC_CHANNEL_BOTH_EN);     // GPIO25 (right) + GPIO26 (left)
+
+    setFrequency(_freqHz);
+    setWaveform(_cachedWaveform);
+    setGain(_gain.load(std::memory_order_relaxed));
+    setOffset(_offset.load(std::memory_order_relaxed));
+
+    // Pinned to core 1 (Arduino's loop() runs on core 1 too by default, but
+    // this task blocks almost entirely inside i2s_write() waiting on DMA, so
+    // it yields readily rather than starving loop()/webui).
+    xTaskCreatePinnedToCore(genTask, "dacwave_gen", 4096, this, 5, nullptr, 1);
+
+    Serial.printf("[DAC] I2S built-in DAC live on GPIO%d/GPIO%d @ %lu Hz sample rate\n",
+                  PIN_DAC1, PIN_DAC2, (unsigned long)DAC_SAMPLE_RATE_HZ);
+}
+
+void DacWave::setFrequency(float hz) {
+    hz = constrain(hz, GEN_FREQ_MIN, GEN_FREQ_MAX);
+    _freqHz = hz;
+
+    uint32_t inc = (uint32_t)llroundf(hz * (float)(1ULL << 32) / (float)DAC_SAMPLE_RATE_HZ);
+    _phaseInc.store(inc, std::memory_order_relaxed);
+
+    Serial.printf("[DAC] freq=%.2f Hz  phaseInc=%lu\n", _freqHz, (unsigned long)inc);
+}
+
+void DacWave::setWaveform(Waveform w) {
+    _cachedWaveform = w;
+    _waveformIdx.store((uint8_t)w, std::memory_order_relaxed);
+    Serial.printf("[DAC] waveform=%s\n", waveformName(w));
+}
+
+void DacWave::setGain(uint8_t gain) {
+    _gain.store(gain, std::memory_order_relaxed);
+    Serial.printf("[DAC] gain=%u\n", gain);
+}
+
+void DacWave::setOffset(uint8_t offset) {
+    _offset.store(offset, std::memory_order_relaxed);
+    Serial.printf("[DAC] offset=%u\n", offset);
+}
+
+void DacWave::setEnabled(bool on) {
+    _enabled.store(on, std::memory_order_relaxed);
+}

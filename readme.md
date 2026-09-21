@@ -1,16 +1,14 @@
 # ESP32 Function Generator — Team 21 Senior Project
 
-Firmware for a bench function generator built around an ESP32 DevKitC (WROOM-32), an
-AD9833 DDS waveform chip, two MCP41010 digital potentiometers for output gain/offset
-shaping, an SSD1306 OLED status display, three analog potentiometers, one pushbutton,
-and a Wi-Fi web dashboard.
+Minimal firmware for a bench function generator built around an ESP32 DevKitC (WROOM-32),
+using the ESP32's own built-in DAC pins (GPIO25/26) as a software-DDS waveform source, and
+a Wi-Fi status page to check settings remotely. There are no physical controls — frequency,
+waveform, gain, and offset are plain variables set once in `src/main.cpp` and pushed to the
+DAC at boot.
 
 **Status: firmware-first bring-up.** The code below reflects what is implemented and
-compiles today. It has *not* yet been validated against the final assembled PCB/breadboard
-circuit — several behaviors described here are best-effort assumptions based on datasheet
-math and will need to be verified (and likely tuned) once hardware is in hand. See
-[Known Limitations](#known-limitations--unverified-assumptions) and
-[Planned Work After Hardware Bring-Up](#planned-work-after-hardware-bring-up).
+compiles today. It has *not* yet been validated against real analog output circuitry — see
+[Known Limitations](#known-limitations--unverified-assumptions).
 
 ## Table of Contents
 
@@ -21,22 +19,17 @@ math and will need to be verified (and likely tuned) once hardware is in hand. S
 - [Web Dashboard](#web-dashboard)
 - [Build & Flash](#build--flash)
 - [Known Limitations / Unverified Assumptions](#known-limitations--unverified-assumptions)
-- [Planned Work After Hardware Bring-Up](#planned-work-after-hardware-bring-up)
 
 ## Hardware Overview
 
 | Component            | Part       | Role                                            |
 |-----------------------|------------|--------------------------------------------------|
-| MCU                   | ESP32 DevKitC (WROOM-32) | Runs firmware, hosts SPI bus, I2C, ADC, Wi-Fi AP |
-| DDS waveform generator| AD9833     | Generates sine / triangle / square at 1 Hz–20 kHz |
-| Digital potentiometer | MCP41010 ×2 | One sets output **gain**, one sets output **offset** |
-| Display               | SSD1306 128×64 OLED (I2C) | Local status readout |
-| User input             | 3× analog potentiometer + 1× pushbutton | Frequency, gain, offset knobs; waveform-select button |
+| MCU                   | ESP32 DevKitC (WROOM-32) | Runs firmware, hosts the internal DAC + Wi-Fi AP |
+| Waveform generator    | ESP32 built-in DAC (GPIO25/26) | Software DDS (phase accumulator + lookup table) streamed via I2S, generates sine / triangle / square at 1 Hz–20 kHz, gain/offset applied digitally |
 | Connectivity           | ESP32 Wi-Fi (SoftAP)      | Serves a read-only status web page |
 
-All three SPI devices (AD9833 + two MCP41010s) share the ESP32's hardware **VSPI** bus
-(`SCK=18`, `MOSI=23`, `MISO=19`) and are distinguished by separate chip-select lines.
-MISO is wired but unused — none of these devices drive data back to the ESP32.
+No SPI/I2C peripherals, potentiometers, buttons, or display are used in this build — the
+only wiring involved is power/USB and (optionally) a probe/scope lead on GPIO25 or GPIO26.
 
 ## Pinout
 
@@ -44,88 +37,44 @@ Defined centrally in `src/config.h`:
 
 | Signal            | GPIO | Notes                                    |
 |--------------------|------|-------------------------------------------|
-| SPI SCK            | 18   | Shared VSPI clock                         |
-| SPI MOSI           | 23   | Shared VSPI data out                      |
-| SPI MISO           | 19   | Wired, unused by any device                |
-| AD9833 CS          | 5    | DDS chip-select                            |
-| MCP41010 (gain) CS | 17   | Gain pot chip-select                       |
-| MCP41010 (offset) CS| 16  | Offset pot chip-select                     |
-| I2C SDA            | 21   | OLED                                       |
-| I2C SCL            | 22   | OLED                                       |
-| Freq pot (ADC)     | 32   | ADC1_CH4                                   |
-| Gain pot (ADC)     | 33   | ADC1_CH5                                   |
-| Offset pot (ADC)   | 34   | ADC1_CH6                                   |
-| Waveform button    | 25   | Active-low, internal pull-up               |
-
-All analog inputs deliberately use **ADC1** channels — ADC2 is unusable while the
-softAP Wi-Fi radio is active on the ESP32, so this was chosen up front rather than
-discovered during bring-up.
+| DAC output (1)     | 25   | Fixed by silicon — ESP32 DAC_CHANNEL_1; always mirrors DAC output (2) |
+| DAC output (2)     | 26   | Fixed by silicon — ESP32 DAC_CHANNEL_2; always mirrors DAC output (1) |
 
 ## Firmware Architecture
 
 ```
 src/
-  config.h       Pin map, DDS/Wi-Fi constants — single source of truth for hardware wiring
-  main.cpp        Wires modules together; owns the canonical InputState
-  dds.{h,cpp}     AD9833 driver: frequency register math, waveform/control register, SPI framing
-  analogctrl.{h,cpp}  MCP41010 driver: writes 8-bit wiper values for gain/offset pots
-  display.{h,cpp} SSD1306 status screen renderer
-  inputs.{h,cpp}  Reads pots/button, debounces, rolling-averages ADC noise, maps to InputState
-  webui.{h,cpp}   SoftAP + HTTP server serving a live status/waveform-preview page
+  config.h            DAC/Wi-Fi constants — single source of truth for hardware config
+  main.cpp             Sets frequency/waveform/gain/offset variables and starts DacWave + WebUI
+  waveform.{h,cpp}     The Waveform enum + waveformName(), shared by DacWave and WebUI
+  dacwave.{h,cpp}      Software-DDS driver: phase accumulator + lookup tables, streamed to
+                       the ESP32's built-in DAC (GPIO25/26) via I2S/DMA; gain/offset applied
+                       digitally per sample
+  webui.{h,cpp}        SoftAP + HTTP server serving a live status/waveform-preview page
 ```
 
-Each hardware concern is isolated behind its own class (`DDS`, `AnalogCtrl`, `Display`,
-`Inputs`, `WebUI`); `main.cpp` is the only file that knows about all of them and mediates
-state between "what the knobs say" and "what the chips are told."
+`main.cpp` is the only file that knows about both `DacWave` and `WebUI`; it sets the
+generator's parameters once at boot and mirrors that state to the web dashboard.
 
 ## Current Behavior
 
 ### Boot sequence (`setup()`)
 
 1. Serial console starts at 115200 baud.
-2. VSPI bus initializes on the shared SCK/MOSI/MISO pins.
-3. `DDS::begin()` pulses the AD9833's RESET bit, enables 28-bit frequency-write mode
-   (`B28`), loads the default 1 kHz sine wave, then clears RESET to start output.
-4. Both MCP41010 digital pots are initialized and set to their midpoint wiper value (128/255).
-5. The SSD1306 OLED initializes over I2C and draws the initial status screen.
-6. `Inputs::begin()` configures the button pin and **pre-fills** the ADC rolling-average
-   buffers with real readings (avoids a startup glitch where the first `poll()` would
-   otherwise average against zeros).
-7. `WebUI::begin()` starts a Wi-Fi SoftAP (SSID `FuncGen`) and an HTTP server on port 80.
-
-Default startup state: **1 kHz sine wave, gain = 128, offset = 128, output enabled.**
+2. `DacWave::begin()` builds the sine/triangle/square lookup tables, brings up the I2S
+   peripheral in built-in-DAC mode, and starts a background FreeRTOS task that streams
+   samples to GPIO25/26 continuously from then on.
+3. `main.cpp`'s hardcoded `FREQUENCY_HZ`/`WAVEFORM`/`GAIN`/`OFFSET`/`ENABLED` variables are
+   pushed to the `DacWave` instance.
+4. `WebUI::begin()` starts a Wi-Fi SoftAP (SSID `FuncGen`) and an HTTP server on port 80,
+   reporting that same state.
 
 ### Main loop
 
-Every iteration:
-
-1. `webui.handle()` services any pending HTTP client requests (non-blocking).
-2. `inputs.poll()` re-samples all three pots (8-sample rolling average) and the button,
-   maps the frequency pot logarithmically across 1 Hz–20 kHz, and debounces the
-   waveform-select button (50 ms). It returns `true` only if something changed beyond a
-   hysteresis threshold (±1 Hz on frequency, ±1 count on gain/offset, or a new waveform).
-3. On a real change, `main.cpp` diffs the new `InputState` against what the DDS/pots
-   currently hold and pushes only the values that actually moved:
-   - Frequency → `DDS::setFrequency()` (re-writes the AD9833 FREQ0 register)
-   - Waveform → `DDS::setWaveform()` (re-writes the AD9833 control register)
-   - Gain / Offset → `AnalogCtrl::setGain/setOffset()` (re-writes the relevant MCP41010)
-4. The OLED and the web dashboard's in-memory state are refreshed with the same values.
-
-This "only write what changed" pattern keeps the SPI bus quiet and avoids flooding the
-AD9833/MCP41010 with redundant writes while a pot sits at a noisy-but-stable ADC reading.
-
-### Waveform button behavior
-
-Each debounced press cycles **SINE → TRIANGLE → SQUARE → SINE …**. There is currently no
-way to disable output entirely from the physical UI (see [Known Limitations](#known-limitations--unverified-assumptions)) even though `DDS::setEnabled()` / `isEnabled()`
-exist and are wired through to the display and web state.
-
-### OLED layout
-
-- Row 0: `ON`/`OFF` + current waveform name
-- Row 1 (large text): frequency, auto-formatted as Hz or kHz
-- Row 2: gain wiper value + mini bar graph
-- Row 3: offset wiper value + mini bar graph
+The only thing `loop()` does is call `webui.handle()` to service pending HTTP requests —
+the DAC output runs entirely from its own background task and needs no attention from the
+main loop. To change frequency/waveform/gain/offset, edit the variables at the top of
+`main.cpp` and reflash.
 
 ## Web Dashboard
 
@@ -142,23 +91,18 @@ Connecting a phone/laptop to that AP and browsing to the device's SoftAP IP
 - Draws a schematic (not oscilloscope-accurate) preview of the current waveform shape
   on an HTML canvas, purely client-side from the reported waveform type.
 
-**The dashboard is currently read-only** — there are no HTTP endpoints to change
-frequency/gain/offset/waveform from the browser; all control happens at the physical pots
-and button. `WebUI::update()` is only called from `main.cpp` to mirror state, not the
-other way around.
+This page mirrors whatever was hardcoded in `main.cpp` at boot — it does not read the
+actual analog signal off GPIO25/26, and there are no endpoints to change settings from
+the browser.
 
 ## Build & Flash
 
-This is a [PlatformIO](https://platformio.org/) project (`platformio.ini`), pinned to
-exact library versions so all teammates get identical builds:
+This is a [PlatformIO](https://platformio.org/) project (`platformio.ini`):
 
 ```ini
 platform  = espressif32@6.4.0
 board     = esp32dev
 framework = arduino
-lib_deps  = adafruit/Adafruit SSD1306@2.5.7
-            adafruit/Adafruit GFX Library@1.11.9
-            adafruit/Adafruit BusIO@1.14.5
 ```
 
 ```bash
@@ -173,75 +117,26 @@ pio device monitor
 ```
 
 `CORE_DEBUG_LEVEL=0` keeps the ESP-IDF core logging quiet; all application-level logging
-goes through `Serial.printf` calls in `dds.cpp`/`analogctrl.cpp`/`main.cpp`.
+goes through `Serial.printf` calls in `dacwave.cpp`/`main.cpp`.
+
+See [RUNNING.md](RUNNING.md) for full step-by-step build/flash instructions.
 
 ## Known Limitations / Unverified Assumptions
 
-These are things the firmware assumes about the circuit that **must be checked against
-the real, assembled board**:
-
-- **Gain/offset scaling is unverified.** The MCP41010 wiper is written as a raw 0–255
-  value; how that maps to actual output amplitude/DC offset in volts depends entirely on
-  the surrounding op-amp/summing-junction circuit, which doesn't exist in this repo yet.
-  The code comments in `analogctrl.cpp` flag this explicitly ("probe the offset summing
-  junction to verify; sign depends on your schematic").
-- **AD9833 output loading/filtering is unmodeled.** No assumptions are made in firmware
-  about the analog output stage (reconstruction filter, buffer amp, load impedance) —
-  those live entirely in hardware and will affect real amplitude/frequency accuracy.
-- **Square-wave frequency correction (`DIV2`) is untested on hardware.** The control-register
-  bit math follows the AD9833 datasheet but has not been scope-verified.
+- **DAC output loading/filtering is unmodeled.** The ESP32's internal DAC is an unbuffered
+  8-bit, 0–3.3 V output straight off the chip — no assumptions are made in firmware about
+  a downstream analog stage (reconstruction filter, buffer amp, load impedance); if one is
+  needed, it lives entirely in hardware not present in this repo.
+- **Gain/offset are digital only.** `DacWave::setGain/setOffset` scale/shift the sample
+  values before they hit the DAC; there is no analog gain/offset circuitry, so the actual
+  output voltage swing is whatever the DAC's raw 0–3.3 V range times gain/255 works out to.
+- **Fixed sample-rate DDS trades fidelity for frequency at the top of the range.**
+  `DAC_SAMPLE_RATE_HZ` (256 kHz) is fixed, so worst-case samples-per-cycle drops to
+  ~12.8 at `GEN_FREQ_MAX` (20 kHz) — expect more visible harmonic content near the top of
+  the range than lower down. Not yet scope-verified.
 - **Wi-Fi AP password (`12345678`) is hardcoded and trivially weak** — fine for a bench
   instrument on an isolated network, not fine if this ever needs to be trusted.
-- **No settings persistence.** Every power cycle resets to 1 kHz / sine / gain=128 /
-  offset=128; knob positions at boot are not read back until the first pot move exceeds
-  the hysteresis threshold.
-- **No enable/disable control surfaced to the user**, despite `DDS::setEnabled()` existing.
-- **No calibration step.** The log-frequency mapping (`mapFreqLog`) and pot midpoints are
-  reasonable defaults, not calibrated against measured hardware behavior.
-- **No unit/HIL tests** — correctness has only been checked by reading the datasheet math,
-  not by scope/multimeter measurement.
-
-## Planned Work After Hardware Bring-Up
-
-Once the physical circuit (PCB or breadboard) exists and can be probed, the following
-should be prioritized roughly in this order:
-
-1. **Bring-up validation pass**
-   - Scope the AD9833 output at a few known frequencies across the full 1 Hz–20 kHz range
-     for all three waveforms; confirm `mapFreqLog` actually spans the intended musical/useful
-     range and adjust `DDS_FREQ_MIN`/`DDS_FREQ_MAX` if needed.
-   - Verify `DIV2` square-wave frequency is correct (not 2× or 0.5× actual).
-   - Multimeter/scope the gain and offset pot outputs across their full wiper range and
-     record actual mV/step; update `analogctrl.cpp` comments (or add a lookup/calibration
-     table) with real numbers instead of "depends on your schematic."
-
-2. **Calibration & persistence**
-   - Add an NVS (`Preferences`)-backed calibration record (pot endpoints, offset zero point,
-     amplitude scale factor) so gain/offset controls report real engineering units
-     (Vpp, V offset) instead of raw 0–255 wiper counts.
-   - Persist last-used frequency/waveform/gain/offset across power cycles.
-
-3. **Web dashboard becomes a real control surface**
-   - Add `POST` endpoints (`/set?freq=&wave=&gain=&offset=&enabled=`) so the generator can
-     be driven from the browser, not just monitored.
-   - Replace the schematic canvas preview with either a live ADC-sampled trace (if a
-     feedback/scope input is added to the board) or clearly label it as illustrative only.
-   - Consider WebSocket/SSE instead of 200 ms polling once real control round-trips matter.
-
-4. **UX improvements on the device itself**
-   - Long-press or second button for output enable/disable and/or a menu to select which
-     pot maps to which parameter.
-   - Sweep mode (linear/log frequency sweep) if the project scope calls for it.
-   - OLED contrast/sleep timeout for battery-powered use, if applicable.
-
-5. **Robustness**
-   - Debounce/guard against pot "chatter" at hysteresis boundaries if it proves audible in
-     the square-wave/triangle output during bring-up.
-   - Change the default AP password and consider WPA2 station mode instead of an open AP,
-     depending on how the instrument will actually be used/deployed.
-   - Add basic HIL or bench-scripted regression tests (e.g., a Python script hitting `/state`
-     while sweeping pots) once hardware exists to run them against.
-
-6. **Documentation**
-   - Add a schematic/BOM to this repo once finalized, and reference actual measured
-     performance (accuracy, distortion, amplitude range) instead of datasheet theoreticals.
+- **No settings persistence beyond reflash** — changing frequency/waveform/gain/offset
+  requires editing `main.cpp` and re-uploading; there's no runtime control surface.
+- **No unit/HIL tests** — correctness has only been checked by reading the math, not by
+  scope/multimeter measurement.
