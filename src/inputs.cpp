@@ -47,10 +47,12 @@ void Inputs::begin() {
     _bufIdx = 0;
 }
 
-bool Inputs::poll(InputState& state) {
+bool Inputs::poll(InputState& state, bool remoteMode) {
     // ── Update rolling average ──────────────────────────────────────────────
     // Overwrite the oldest sample in each circular buffer with a fresh
     // reading, then advance the write index (wrapping at ADC_SAMPLES).
+    // Always runs, even in remote mode, so a physical nudge can still be
+    // detected (see _physicalActivity below) while the web UI is in control.
     _freqBuf[_bufIdx]   = readAdc(_pinFreq);
     _gainBuf[_bufIdx]   = readAdc(_pinGain);
     _offsetBuf[_bufIdx] = readAdc(_pinOffset);
@@ -66,33 +68,54 @@ bool Inputs::poll(InputState& state) {
     // Edge-triggered: only acts on the HIGH->LOW transition (button just
     // pressed), and only if enough time has passed since the last accepted
     // press, so a single physical press can't register multiple cycles due
-    // to contact bounce.
+    // to contact bounce. Also always runs in remote mode -- a press is a
+    // deliberate physical action and should reclaim control just like a pot.
     bool btnNow = digitalRead(_pinBtn);
+    bool btnPressed = false;
     if (btnNow == LOW && _btnLastState == HIGH) {
         uint32_t now = millis();
         if (now - _btnDebounce > BTN_DEBOUNCE_MS) {
             _btnDebounce = now;
+            btnPressed = true;
             // Cycle through SINE -> TRIANGLE -> SQUARE -> SINE
             _waveform = static_cast<Waveform>((static_cast<uint8_t>(_waveform) + 1) % 3);
         }
     }
     _btnLastState = btnNow;
 
-    // ── Detect change (1 Hz hysteresis on frequency, 2 counts on pots) ────
+    // ── Detect physical activity (1 Hz hysteresis on frequency, 2 counts on
+    //    pots) ────────────────────────────────────────────────────────────
     // Hysteresis prevents a pot that is mechanically still but electrically
-    // noisy from constantly reporting "changed" and flooding the DDS/pot SPI
+    // noisy from constantly reporting activity and flooding the DDS/pot SPI
     // writes and the OLED/web-UI refresh every single loop iteration.
-    bool changed = (fabsf(newFreq - state.freqHz) > 1.0f)
-                || (abs((int)newGain   - (int)state.gain)   > 1)
-                || (abs((int)newOffset - (int)state.offset) > 1)
-                || (_waveform != state.waveform);
+    // Compared against _last* (this class's own record of the pot's last
+    // applied position), not `state` -- see _lastFreq's doc comment in
+    // inputs.h for why comparing against `state` directly would misfire
+    // whenever the web UI has set it to something the pot never asked for.
+    _physicalActivity = (fabsf(newFreq - _lastFreq) > 1.0f)
+                     || (abs((int)newGain   - (int)_lastGain)   > 1)
+                     || (abs((int)newOffset - (int)_lastOffset) > 1)
+                     || btnPressed;
+
+    if (remoteMode && !_physicalActivity) {
+        // Web UI is authoritative and nothing physical moved -- leave
+        // `state` (and the _last* baseline) untouched so the last
+        // web-commanded values stand.
+        return false;
+    }
+
+    // Either already in LOCAL mode (identical to pre-remote-control
+    // behavior), or physical input just reclaimed control from REMOTE.
+    _lastFreq   = newFreq;
+    _lastGain   = newGain;
+    _lastOffset = newOffset;
 
     state.freqHz   = newFreq;
     state.gain     = newGain;
     state.offset   = newOffset;
     state.waveform = _waveform;
-    state.changed  = changed;
-    return changed;
+    state.changed  = _physicalActivity;
+    return _physicalActivity;
 }
 
 uint16_t Inputs::rollingAvg(uint16_t* buf) {

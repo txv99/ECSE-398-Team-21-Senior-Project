@@ -66,7 +66,16 @@ public:
      * @param state In/out generator state. On entry, compared against the
      *              freshly-sampled values to detect change; on exit, updated
      *              to the latest smoothed readings with `changed` set
-     *              accordingly.
+     *              accordingly -- unless `remoteMode` suppresses the write
+     *              (see below).
+     * @param remoteMode When true, the web UI is currently authoritative
+     *                    (see WebUI::pollCommand()/main.cpp): physical pots
+     *                    and the waveform button are ignored -- and `state`
+     *                    left untouched -- unless one of them is physically
+     *                    moved/pressed past its hysteresis threshold, which
+     *                    immediately reclaims control (see
+     *                    physicalActivity()). When false, behaves exactly as
+     *                    before remote control existed.
      * @return true if any value changed enough to warrant re-applying it to
      *         the hardware (same as the `changed` field written into state).
      *
@@ -74,7 +83,17 @@ public:
      * only performs 3 ADC reads + 1 digital read + integer math, no SPI/I2C
      * traffic of its own.
      */
-    bool poll(InputState& state);
+    bool poll(InputState& state, bool remoteMode);
+
+    /**
+     * @brief Whether the most recent poll() call detected direct physical
+     *        activity (a pot moved past hysteresis, or the button was
+     *        pressed), as opposed to reporting `changed` for other reasons.
+     *
+     * Used by main.cpp to tell "physical input just reclaimed control from
+     * REMOTE mode" apart from an ordinary LOCAL-mode change.
+     */
+    bool physicalActivity() const { return _physicalActivity; }
 
 private:
     uint8_t _pinFreq, _pinGain, _pinOffset, _pinBtn;
@@ -90,6 +109,18 @@ private:
     Waveform _waveform     = Waveform::SINE;  ///< Latched by button presses; not read from a pot.
     bool     _btnLastState = HIGH;             ///< Previous raw button reading, for edge detection.
     uint32_t _btnDebounce  = 0;                ///< millis() timestamp of the last accepted press.
+    bool     _physicalActivity = false;        ///< Set by the most recent poll(); see physicalActivity().
+
+    // The pot-mapped values this class itself last wrote into an InputState.
+    // Movement is measured against these, NOT against the caller's `state`
+    // directly -- `state` can be set to an arbitrary value by the web UI
+    // (see main.cpp/webui.h), and comparing a fresh pot reading against a
+    // web-set target that happens to differ from the pot's physical position
+    // would misreport "the user turned the knob" with the knob untouched.
+    // Defaults match InputState's own boot defaults in main.cpp.
+    float   _lastFreq   = 1000.0f;
+    uint8_t _lastGain   = 128;
+    uint8_t _lastOffset = 128;
 
     /**
      * @brief Average all ADC_SAMPLES entries of a rolling buffer.

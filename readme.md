@@ -100,25 +100,35 @@ Default startup state: **1 kHz sine wave, gain = 128, offset = 128, output enabl
 Every iteration:
 
 1. `webui.handle()` services any pending HTTP client requests (non-blocking).
-2. `inputs.poll()` re-samples all three pots (8-sample rolling average) and the button,
+2. `webui.pollCommand()` checks for a pending `POST /set` command from the dashboard. If
+   present, it switches the generator into **REMOTE** mode and merges the requested
+   fields into the canonical `InputState` (plus the enable/disable flag).
+3. `inputs.poll()` re-samples all three pots (8-sample rolling average) and the button,
    maps the frequency pot logarithmically across 1 Hz–20 kHz, and debounces the
-   waveform-select button (50 ms). It returns `true` only if something changed beyond a
-   hysteresis threshold (±1 Hz on frequency, ±1 count on gain/offset, or a new waveform).
-3. On a real change, `main.cpp` diffs the new `InputState` against what the DDS/pots
-   currently hold and pushes only the values that actually moved:
+   waveform-select button (50 ms). While in REMOTE mode it ignores the pots/button
+   entirely *unless* one of them has moved/been pressed past the hysteresis threshold, in
+   which case physical input immediately reclaims **LOCAL** control. It returns `true`
+   only if something was actually applied (a physical change while LOCAL, a reclaim from
+   REMOTE, or — via the command path above — a web-set value).
+4. On a real change (from either source), `main.cpp`'s `applyState()` diffs the new
+   `InputState` against what the DDS/pots currently hold and pushes only the values that
+   actually moved:
    - Frequency → `DDS::setFrequency()` (re-writes the AD9833 FREQ0 register)
    - Waveform → `DDS::setWaveform()` (re-writes the AD9833 control register)
    - Gain / Offset → `AnalogCtrl::setGain/setOffset()` (re-writes the relevant MCP41010)
-4. The OLED and the web dashboard's in-memory state are refreshed with the same values.
+   - Enabled → `DDS::setEnabled()`
+5. The OLED and the web dashboard's in-memory state are refreshed with the same values.
 
 This "only write what changed" pattern keeps the SPI bus quiet and avoids flooding the
 AD9833/MCP41010 with redundant writes while a pot sits at a noisy-but-stable ADC reading.
 
 ### Waveform button behavior
 
-Each debounced press cycles **SINE → TRIANGLE → SQUARE → SINE …**. There is currently no
-way to disable output entirely from the physical UI (see [Known Limitations](#known-limitations--unverified-assumptions)) even though `DDS::setEnabled()` / `isEnabled()`
-exist and are wired through to the display and web state.
+Each debounced press cycles **SINE → TRIANGLE → SQUARE → SINE …**, and (per the REMOTE/LOCAL
+arbitration above) reclaims physical control if the dashboard had last set the waveform.
+Disabling output entirely is not exposed on the physical UI — only from the web
+dashboard's enable/disable button — even though `DDS::setEnabled()` / `isEnabled()` exist
+and are wired through to the display and web state.
 
 ### OLED layout
 
@@ -137,15 +147,31 @@ On boot the ESP32 creates its own Wi-Fi access point:
 Connecting a phone/laptop to that AP and browsing to the device's SoftAP IP
 (printed to serial at boot, typically `192.168.4.1`) loads a single-page dashboard that:
 
-- Polls `GET /state` every 200 ms for `{freq, wave, gain, offset, enabled}` as JSON.
-- Renders the live numeric status.
+- Polls `GET /state` every 200 ms for `{freq, wave, gain, offset, enabled, remote}` as JSON.
+- Renders the live numeric status and a REMOTE/LOCAL badge.
 - Draws a schematic (not oscilloscope-accurate) preview of the current waveform shape
   on an HTML canvas, purely client-side from the reported waveform type.
+- Provides controls (waveform buttons, frequency/gain/offset sliders + a frequency
+  number entry, an enable/disable button) that `POST /set` with any subset of
+  `freq`, `wave` (`SINE`/`TRIANGLE`/`SQUARE`), `gain`, `offset` (0–255), and `enabled`
+  (`0`/`1`) as query args, e.g. `POST /set?freq=440&wave=SINE`. `GET /set` is also
+  accepted for the same params, to make the endpoint easy to poke with a browser
+  address bar or `curl` during bring-up.
 
-**The dashboard is currently read-only** — there are no HTTP endpoints to change
-frequency/gain/offset/waveform from the browser; all control happens at the physical pots
-and button. `WebUI::update()` is only called from `main.cpp` to mirror state, not the
-other way around.
+**Control arbitrates between the browser and the physical pots/button like a bench
+instrument's REMOTE/LOCAL mode:** any `/set` request immediately takes effect and
+switches the generator into REMOTE, during which `Inputs::poll()` ignores the physical
+pots and waveform button entirely. Turning a pot or pressing the button past its
+existing hysteresis threshold immediately reclaims LOCAL control (see
+`Inputs::poll()`'s `remoteMode` parameter and `physicalActivity()` in
+`src/inputs.h`/`.cpp`, and the arbitration in `main.cpp`'s `loop()`). This avoids the
+alternative failure mode where a physical pot sitting at an unrelated position would
+silently overwrite a web-set value on the very next loop iteration.
+
+Note: `data/main.html` is an earlier, WebSocket-based dashboard prototype. It is **not**
+wired into the firmware (no `/ws` handler, no WebSocket library dependency, no
+filesystem-upload step in `platformio.ini`) — the live dashboard is the PROGMEM-embedded
+page in `src/webui.cpp`.
 
 ## Build & Flash
 
@@ -195,7 +221,6 @@ the real, assembled board**:
 - **No settings persistence.** Every power cycle resets to 1 kHz / sine / gain=128 /
   offset=128; knob positions at boot are not read back until the first pot move exceeds
   the hysteresis threshold.
-- **No enable/disable control surfaced to the user**, despite `DDS::setEnabled()` existing.
 - **No calibration step.** The log-frequency mapping (`mapFreqLog`) and pot midpoints are
   reasonable defaults, not calibrated against measured hardware behavior.
 - **No unit/HIL tests** — correctness has only been checked by reading the datasheet math,
@@ -221,9 +246,10 @@ should be prioritized roughly in this order:
      (Vpp, V offset) instead of raw 0–255 wiper counts.
    - Persist last-used frequency/waveform/gain/offset across power cycles.
 
-3. **Web dashboard becomes a real control surface**
-   - Add `POST` endpoints (`/set?freq=&wave=&gain=&offset=&enabled=`) so the generator can
-     be driven from the browser, not just monitored.
+3. **Web dashboard becomes a real control surface** — *done, see [Web Dashboard](#web-dashboard):*
+   `POST /set?freq=&wave=&gain=&offset=&enabled=` now drives the generator from the
+   browser, arbitrated against the physical pots/button via a REMOTE/LOCAL handoff.
+   Remaining follow-ups:
    - Replace the schematic canvas preview with either a live ADC-sampled trace (if a
      feedback/scope input is added to the board) or clearly label it as illustrative only.
    - Consider WebSocket/SSE instead of 200 ms polling once real control round-trips matter.

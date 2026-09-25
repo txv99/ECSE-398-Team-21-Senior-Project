@@ -29,8 +29,9 @@ static Inputs     inputs(PIN_POT_FREQ, PIN_POT_GAIN, PIN_POT_OFFSET, PIN_BTN_WAV
 static WebUI      webui;
 
 // The single canonical record of "what the generator should currently be
-// doing." Inputs::poll() updates this from the physical controls each loop;
-// setup()/loop() then push any changes out to the DDS/pots/display/web UI.
+// doing." Inputs::poll() updates this from the physical controls each loop
+// (unless REMOTE mode is suppressing it); setup()/loop() then push any
+// changes out to the DDS/pots/display/web UI.
 static InputState ist = {
     .freqHz   = 1000.0f,
     .gain     = 128,
@@ -38,6 +39,62 @@ static InputState ist = {
     .waveform = Waveform::SINE,
     .changed  = false,
 };
+
+// Desired DDS enable/disable state. Lives outside InputState (which has no
+// enabled field -- see webui.h's GenState) because it's driven only by the
+// web UI/future physical control, never by Inputs::poll().
+static bool desiredEnabled = true;
+
+// True when the web dashboard is currently authoritative over ist/desiredEnabled
+// (see WebUI::pollCommand()). Physical pots/button are locked out by
+// Inputs::poll() while this is true, until one of them is deliberately
+// moved/pressed, which reclaims LOCAL control -- see loop() below.
+static bool remoteMode = false;
+
+/**
+ * @brief Diff the canonical state against what's currently loaded on the
+ *        hardware, push only what changed, and refresh the display/web UI.
+ *
+ * Shared by both the physical-input path and the web-command path so the
+ * "only write what changed" SPI discipline and display/web refresh logic
+ * exist in exactly one place.
+ */
+static void applyState() {
+    // ── Apply frequency ────────────────────────────────────────────
+    if (fabsf(ist.freqHz - dds.getFrequency()) > 1.0f) {
+        dds.setFrequency(ist.freqHz);
+    }
+
+    // ── Apply waveform ─────────────────────────────────────────────
+    if (ist.waveform != dds.getWaveform()) {
+        dds.setWaveform(ist.waveform);
+    }
+
+    // ── Apply gain ─────────────────────────────────────────────────
+    if (abs((int)ist.gain - (int)pots.getGain()) > 1) {
+        pots.setGain(ist.gain);
+    }
+
+    // ── Apply offset ───────────────────────────────────────────────
+    if (abs((int)ist.offset - (int)pots.getOffset()) > 1) {
+        pots.setOffset(ist.offset);
+    }
+
+    // ── Apply enable/disable ───────────────────────────────────────
+    if (desiredEnabled != dds.isEnabled()) {
+        dds.setEnabled(desiredEnabled);
+    }
+
+    // ── Push to display and web UI ─────────────────────────────────
+    // Both are refreshed unconditionally whenever anything changed,
+    // rather than being split per-field like the hardware writes above,
+    // since a full redraw/JSON response is cheap compared to the SPI
+    // writes above.
+    disp.update(ist.freqHz, ist.waveform, ist.gain, ist.offset, dds.isEnabled());
+
+    GenState gs = {ist.freqHz, ist.waveform, ist.gain, ist.offset, dds.isEnabled(), remoteMode};
+    webui.update(gs);
+}
 
 void setup() {
     Serial.begin(115200);
@@ -65,7 +122,7 @@ void setup() {
     // buffers (see Inputs::begin()'s buffer pre-fill).
     inputs.begin();
 
-    GenState gs = {ist.freqHz, ist.waveform, ist.gain, ist.offset, dds.isEnabled()};
+    GenState gs = {ist.freqHz, ist.waveform, ist.gain, ist.offset, dds.isEnabled(), remoteMode};
     webui.begin(gs);
 
     Serial.println("[MAIN] Ready.");
@@ -76,42 +133,31 @@ void loop() {
     // nothing on the physical controls has changed this iteration.
     webui.handle();
 
-    if (inputs.poll(ist)) {
-        // inputs.poll() already applies its own hysteresis before reporting
-        // `changed`, but each hardware driver is only re-written here if its
-        // own currently-applied value actually differs from the new
-        // InputState value -- this second check is what keeps, e.g., a
-        // waveform-only button press from also re-writing the frequency
-        // register on the same iteration.
+    // ── Web-commanded changes ───────────────────────────────────────────
+    // A /set request always wins immediately and switches the generator
+    // into REMOTE mode, which makes inputs.poll() below ignore the physical
+    // pots/button until one of them is deliberately moved/pressed.
+    GenCommand cmd;
+    if (webui.pollCommand(cmd)) {
+        remoteMode = true;
+        if (cmd.hasFreq)    ist.freqHz   = cmd.freq;
+        if (cmd.hasWave)    ist.waveform = cmd.wave;
+        if (cmd.hasGain)    ist.gain     = cmd.gain;
+        if (cmd.hasOffset)  ist.offset   = cmd.offset;
+        if (cmd.hasEnabled) desiredEnabled = cmd.enabled;
+        applyState();
+    }
 
-        // ── Apply frequency ────────────────────────────────────────────
-        if (fabsf(ist.freqHz - dds.getFrequency()) > 1.0f) {
-            dds.setFrequency(ist.freqHz);
+    // ── Physical-input changes ──────────────────────────────────────────
+    // While remoteMode is true, inputs.poll() ignores the pots/button and
+    // returns false unless one of them was just moved/pressed past its
+    // hysteresis threshold -- in which case it reports true and physical
+    // input reclaims LOCAL control here.
+    if (inputs.poll(ist, remoteMode)) {
+        if (remoteMode) {
+            remoteMode = false;
+            Serial.println("[MAIN] Physical input reclaimed LOCAL control");
         }
-
-        // ── Apply waveform ─────────────────────────────────────────────
-        if (ist.waveform != dds.getWaveform()) {
-            dds.setWaveform(ist.waveform);
-        }
-
-        // ── Apply gain ─────────────────────────────────────────────────
-        if (abs((int)ist.gain - (int)pots.getGain()) > 1) {
-            pots.setGain(ist.gain);
-        }
-
-        // ── Apply offset ───────────────────────────────────────────────
-        if (abs((int)ist.offset - (int)pots.getOffset()) > 1) {
-            pots.setOffset(ist.offset);
-        }
-
-        // ── Push to display and web UI ─────────────────────────────────
-        // Both are refreshed unconditionally whenever anything changed,
-        // rather than being split per-field like the hardware writes above,
-        // since a full redraw/JSON response is cheap compared to the SPI
-        // writes above.
-        disp.update(ist.freqHz, ist.waveform, ist.gain, ist.offset, dds.isEnabled());
-
-        GenState gs = {ist.freqHz, ist.waveform, ist.gain, ist.offset, dds.isEnabled()};
-        webui.update(gs);
+        applyState();
     }
 }
