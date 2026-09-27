@@ -2,7 +2,7 @@
 	(version 20260306)
 	(generator "eeschema")
 	(generator_version "10.0")
-	(uuid "7e7fc20a-b2b9-4567-acd6-3220c9300d0e")
+	(uuid "c1e99b22-f08d-40ea-83a7-4a1b8dd99888")
 	(paper "A4")
 	(lib_symbols
 		(symbol "Connector:TestPoint"
@@ -2916,6 +2916,12 @@
 		(uuid "4976821e-6d5c-47f1-96a0-7d1034e52699")
 	)
 	(junction
+		(at 31.75 62.23)
+		(diameter 0)
+		(color 0 0 0 0)
+		(uuid "5da25987-9f4e-42d7-b936-6d30c7f2ac91")
+	)
+	(junction
 		(at 74.93 120.65)
 		(diameter 0)
 		(color 0 0 0 0)
@@ -3094,6 +3100,16 @@
 			(type default)
 		)
 		(uuid "4e7f2b06-822e-4611-954a-2821095dae1c")
+	)
+	(wire
+		(pts
+			(xy 104.14 140.97) (xy 110.49 140.97)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "562e934c-491e-49e2-9bc5-8406a59b003c")
 	)
 	(wire
 		(pts
@@ -3595,6 +3611,30 @@
 		)
 		(uuid "fb63734c-621a-4484-96b1-91fa2f80cf7c")
 	)
+	(global_label "+12V_SYS"
+		(shape input)
+		(at 104.14 140.97 180)
+		(fields_autoplaced yes)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify right)
+		)
+		(uuid "93e80026-0d6a-4330-9956-8223428921e5")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 91.5996 140.97 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify right)
+			)
+		)
+	)
 	(symbol
 		(lib_id "Device:R_US")
 		(at 24.13 66.04 0)
@@ -3679,7 +3719,7 @@
 	)
 	(symbol
 		(lib_id "power:PWR_FLAG")
-		(at 31.75 60.96 270)
+		(at 31.75 62.23 270)
 		(unit 1)
 		(body_style 1)
 		(exclude_from_sim no)
@@ -3689,7 +3729,7 @@
 		(dnp no)
 		(uuid "13564ebf-ecbd-439c-a138-ae7c6ab59135")
 		(property "Reference" "#FLG02"
-			(at 33.655 60.96 0)
+			(at 33.655 62.23 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -3700,7 +3740,7 @@
 			)
 		)
 		(property "Value" "PWR_FLAG"
-			(at 39.878 60.706 90)
+			(at 39.878 61.976 90)
 			(show_name no)
 			(do_not_autoplace no)
 			(effects
@@ -3710,7 +3750,7 @@
 			)
 		)
 		(property "Footprint" ""
-			(at 31.75 60.96 0)
+			(at 31.75 62.23 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -3721,7 +3761,7 @@
 			)
 		)
 		(property "Datasheet" ""
-			(at 31.75 60.96 0)
+			(at 31.75 62.23 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -3732,7 +3772,7 @@
 			)
 		)
 		(property "Description" "Special symbol for telling ERC where power comes from"
-			(at 31.75 60.96 0)
+			(at 31.75 62.23 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
