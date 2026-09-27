@@ -1,0 +1,244 @@
+(kicad_sch
+	(version 20260306)
+	(generator "eeschema")
+	(generator_version "10.0")
+	(uuid "5c1a95b9-10a1-49bf-bdbf-73c5099e0e59")
+	(paper "A4")
+	(lib_symbols)
+	(sheet
+		(at 190.5 17.78)
+		(size 44.45 33.02)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(dnp no)
+		(fields_autoplaced yes)
+		(stroke
+			(width 0.1524)
+			(type solid)
+		)
+		(fill
+			(color 0 0 0 0)
+		)
+		(uuid "0d12bd7a-7da1-4b10-88ea-188eb6397d71")
+		(property "Sheetname" "DDS"
+			(at 190.5 17.0684 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left bottom)
+			)
+		)
+		(property "Sheetfile" "DDS.kicad_sch"
+			(at 190.5 51.3846 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left top)
+			)
+		)
+		(instances
+			(project "FuncGenPCB"
+				(path "/5c1a95b9-10a1-49bf-bdbf-73c5099e0e59"
+					(page "5")
+				)
+			)
+		)
+	)
+	(sheet
+		(at 19.05 17.78)
+		(size 44.45 33.02)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(dnp no)
+		(fields_autoplaced yes)
+		(stroke
+			(width 0.1524)
+			(type solid)
+		)
+		(fill
+			(color 0 0 0 0)
+		)
+		(uuid "29519692-f930-4c8e-b4f3-39a96e35e9e3")
+		(property "Sheetname" "USB_PD"
+			(at 19.05 17.0684 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left bottom)
+			)
+		)
+		(property "Sheetfile" "USBPD.kicad_sch"
+			(at 19.05 51.3846 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left top)
+			)
+		)
+		(instances
+			(project "FuncGenPCB"
+				(path "/5c1a95b9-10a1-49bf-bdbf-73c5099e0e59"
+					(page "2")
+				)
+			)
+		)
+	)
+	(sheet
+		(at 133.35 17.78)
+		(size 44.45 33.02)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(dnp no)
+		(fields_autoplaced yes)
+		(stroke
+			(width 0.1524)
+			(type solid)
+		)
+		(fill
+			(color 0 0 0 0)
+		)
+		(uuid "4680b9f8-7857-4d1e-b8a2-3bad55551db8")
+		(property "Sheetname" "ESP32_Control"
+			(at 133.35 17.0684 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left bottom)
+			)
+		)
+		(property "Sheetfile" "ESP32Cont.kicad_sch"
+			(at 133.35 51.3846 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left top)
+			)
+		)
+		(instances
+			(project "FuncGenPCB"
+				(path "/5c1a95b9-10a1-49bf-bdbf-73c5099e0e59"
+					(page "4")
+				)
+			)
+		)
+	)
+	(sheet
+		(at 19.05 58.42)
+		(size 44.45 33.02)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(dnp no)
+		(fields_autoplaced yes)
+		(stroke
+			(width 0.1524)
+			(type solid)
+		)
+		(fill
+			(color 0 0 0 0)
+		)
+		(uuid "7758c37e-aa5a-4a75-b323-ee38a2495041")
+		(property "Sheetname" "Analog_Output"
+			(at 19.05 57.7084 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left bottom)
+			)
+		)
+		(property "Sheetfile" "AnalogOut.kicad_sch"
+			(at 19.05 92.0246 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left top)
+			)
+		)
+		(instances
+			(project "FuncGenPCB"
+				(path "/5c1a95b9-10a1-49bf-bdbf-73c5099e0e59"
+					(page "6")
+				)
+			)
+		)
+	)
+	(sheet
+		(at 76.2 17.78)
+		(size 44.45 33.02)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(dnp no)
+		(fields_autoplaced yes)
+		(stroke
+			(width 0.1524)
+			(type solid)
+		)
+		(fill
+			(color 0 0 0 0)
+		)
+		(uuid "b9e82015-432d-4bdb-92c4-d18440d4391b")
+		(property "Sheetname" "Power_Supplies"
+			(at 76.2 17.0684 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left bottom)
+			)
+		)
+		(property "Sheetfile" "PSUs.kicad_sch"
+			(at 76.2 51.3846 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left top)
+			)
+		)
+		(instances
+			(project "FuncGenPCB"
+				(path "/5c1a95b9-10a1-49bf-bdbf-73c5099e0e59"
+					(page "3")
+				)
+			)
+		)
+	)
+	(sheet_instances
+		(path "/"
+			(page "1")
+		)
+	)
+	(embedded_fonts no)
+)
