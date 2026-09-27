@@ -2,7 +2,7 @@
 	(version 20260306)
 	(generator "eeschema")
 	(generator_version "10.0")
-	(uuid "c1e99b22-f08d-40ea-83a7-4a1b8dd99888")
+	(uuid "a19abea1-7e81-445c-97a5-eebe50ce3c80")
 	(paper "A4")
 	(lib_symbols
 		(symbol "Connector:TestPoint"
