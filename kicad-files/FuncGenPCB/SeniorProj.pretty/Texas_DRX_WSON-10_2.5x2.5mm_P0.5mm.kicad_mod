@@ -1,0 +1,326 @@
+(footprint "Texas_DRX_WSON-10_2.5x2.5mm_P0.5mm"
+	(version 20260206)
+	(generator "pcbnew")
+	(generator_version "10.0")
+	(layer "F.Cu")
+	(descr "Texas DRX WSON, 10 Pin (https://www.ti.com/lit/ml/mpss105a/mpss105a.pdf)")
+	(tags "Texas WSON NoLead")
+	(property "Reference" "REF**"
+		(at 0 -2.2 0)
+		(layer "F.SilkS")
+		(uuid "e04bc74e-e4d7-4e0a-b427-070bce2ee4bd")
+		(effects
+			(font
+				(size 1 1)
+				(thickness 0.15)
+			)
+		)
+	)
+	(property "Value" "DAC80502"
+		(at 0 2.2 0)
+		(layer "F.Fab")
+		(uuid "74d571b7-6953-4891-b12a-9a30bc47fe3e")
+		(effects
+			(font
+				(size 1 1)
+				(thickness 0.15)
+			)
+		)
+	)
+	(property "Datasheet" "https://www.ti.com/lit/ds/symlink/dac80502.pdf"
+		(at 0 0 0)
+		(layer "F.Fab")
+		(hide yes)
+		(uuid "498f3a3f-d15b-4870-be7b-da0740dfa760")
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+		)
+	)
+	(property "Description" "16-bit dual-channel voltage output DAC, 2.5V 5ppm/°C internal reference, WSON-10"
+		(at 0 0 0)
+		(layer "F.Fab")
+		(hide yes)
+		(uuid "37fef1f5-89aa-4371-936f-e8739bdf2cb5")
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+		)
+	)
+	(property "KiLib_Generator" "package/no_lead"
+		(at 0 0 0)
+		(layer "F.SilkS")
+		(hide yes)
+		(uuid "ea3a5a34-77c4-4562-900b-39fabf18c2fe")
+		(effects
+			(font
+				(size 1 1)
+				(thickness 0.15)
+			)
+		)
+	)
+	(property ki_fp_filters "Texas*2.5x2.5mm*P0.5mm*")
+	(sheetname "/Analog_Output/")
+	(sheetfile "AnalogOut.kicad_sch")
+	(attr smd)
+	(duplicate_pad_numbers_are_jumpers no)
+	(fp_line
+		(start -1.36 -1.385)
+		(end 1.36 -1.385)
+		(stroke
+			(width 0.12)
+			(type solid)
+		)
+		(layer "F.SilkS")
+		(uuid "9a71b8a9-9cb4-4140-89ab-97d53221d0c3")
+	)
+	(fp_line
+		(start 1.36 1.385)
+		(end -1.36 1.385)
+		(stroke
+			(width 0.12)
+			(type solid)
+		)
+		(layer "F.SilkS")
+		(uuid "94b1c891-8cf5-44fb-96a8-c1628776bf06")
+	)
+	(fp_poly
+		(pts
+			(xy -1.095463 -1.66) (xy -1.335463 -1.99) (xy -0.855463 -1.99)
+		)
+		(stroke
+			(width 0.12)
+			(type solid)
+		)
+		(fill yes)
+		(layer "F.SilkS")
+		(uuid "ba8bf86f-1c41-471b-baa1-441cced4f094")
+	)
+	(fp_line
+		(start -1.88 -1.38)
+		(end -1.5 -1.38)
+		(stroke
+			(width 0.05)
+			(type solid)
+		)
+		(layer "F.CrtYd")
+		(uuid "b96b2baf-4078-4d24-b7ee-864e128bc3f2")
+	)
+	(fp_line
+		(start -1.88 1.38)
+		(end -1.88 -1.38)
+		(stroke
+			(width 0.05)
+			(type solid)
+		)
+		(layer "F.CrtYd")
+		(uuid "c1d3f349-a0d8-4e36-b8e9-d04622fc7aaa")
+	)
+	(fp_line
+		(start -1.5 -1.5)
+		(end 1.5 -1.5)
+		(stroke
+			(width 0.05)
+			(type solid)
+		)
+		(layer "F.CrtYd")
+		(uuid "765e1d08-3ed8-4ab2-bc74-fc08e26882c8")
+	)
+	(fp_line
+		(start -1.5 -1.38)
+		(end -1.5 -1.5)
+		(stroke
+			(width 0.05)
+			(type solid)
+		)
+		(layer "F.CrtYd")
+		(uuid "0fd88878-b512-4d84-b935-24d35f53e4e7")
+	)
+	(fp_line
+		(start -1.5 1.38)
+		(end -1.88 1.38)
+		(stroke
+			(width 0.05)
+			(type solid)
+		)
+		(layer "F.CrtYd")
+		(uuid "4c020509-887e-4f9c-8619-20f69bc0bf19")
+	)
+	(fp_line
+		(start -1.5 1.5)
+		(end -1.5 1.38)
+		(stroke
+			(width 0.05)
+			(type solid)
+		)
+		(layer "F.CrtYd")
+		(uuid "76a571fe-0427-45a6-8105-e59254c9b034")
+	)
+	(fp_line
+		(start 1.5 -1.5)
+		(end 1.5 -1.38)
+		(stroke
+			(width 0.05)
+			(type solid)
+		)
+		(layer "F.CrtYd")
+		(uuid "063aa174-1173-4aaf-a7de-af2043e48784")
+	)
+	(fp_line
+		(start 1.5 -1.38)
+		(end 1.88 -1.38)
+		(stroke
+			(width 0.05)
+			(type solid)
+		)
+		(layer "F.CrtYd")
+		(uuid "655cffa6-801b-45f1-9123-909c62cac0fc")
+	)
+	(fp_line
+		(start 1.5 1.38)
+		(end 1.5 1.5)
+		(stroke
+			(width 0.05)
+			(type solid)
+		)
+		(layer "F.CrtYd")
+		(uuid "62311e8c-bd8b-48da-8c40-556856945de1")
+	)
+	(fp_line
+		(start 1.5 1.5)
+		(end -1.5 1.5)
+		(stroke
+			(width 0.05)
+			(type solid)
+		)
+		(layer "F.CrtYd")
+		(uuid "e148c2a6-2ff9-42b3-a8ac-466670bfdcf3")
+	)
+	(fp_line
+		(start 1.88 -1.38)
+		(end 1.88 1.38)
+		(stroke
+			(width 0.05)
+			(type solid)
+		)
+		(layer "F.CrtYd")
+		(uuid "3b3ba722-3892-4cb1-8487-b6d57a9b70d8")
+	)
+	(fp_line
+		(start 1.88 1.38)
+		(end 1.5 1.38)
+		(stroke
+			(width 0.05)
+			(type solid)
+		)
+		(layer "F.CrtYd")
+		(uuid "332def5a-1dc4-4068-9943-cb3f7f7382dd")
+	)
+	(fp_poly
+		(pts
+			(xy -0.625 -1.25) (xy 1.25 -1.25) (xy 1.25 1.25) (xy -1.25 1.25) (xy -1.25 -0.625)
+		)
+		(stroke
+			(width 0.1)
+			(type solid)
+		)
+		(fill no)
+		(layer "F.Fab")
+		(uuid "e6498f89-9858-4938-a659-d4b8ccce2ea2")
+	)
+	(fp_text user "${REFERENCE}"
+		(at 0 0 0)
+		(layer "F.Fab")
+		(uuid "d108358e-fc70-4022-8d59-ead54a781ef4")
+		(effects
+			(font
+				(size 0.62 0.62)
+				(thickness 0.09)
+			)
+		)
+	)
+	(pad "1" smd roundrect
+		(at -0.8875 -1)
+		(size 1.475 0.25)
+		(layers "F.Cu" "F.Mask" "F.Paste")
+		(roundrect_rratio 0.25)
+		(uuid "6c157c1d-eb46-4af2-bfe9-74668450fec9")
+	)
+	(pad "2" smd roundrect
+		(at -0.8875 -0.5)
+		(size 1.475 0.25)
+		(layers "F.Cu" "F.Mask" "F.Paste")
+		(roundrect_rratio 0.25)
+		(uuid "ba4cad2d-7998-4143-8434-8e4114795b9a")
+	)
+	(pad "3" smd roundrect
+		(at -0.8875 0)
+		(size 1.475 0.25)
+		(layers "F.Cu" "F.Mask" "F.Paste")
+		(roundrect_rratio 0.25)
+		(uuid "3eac8a18-baf6-40fa-b079-45c658a8421e")
+	)
+	(pad "4" smd roundrect
+		(at -0.8875 0.5)
+		(size 1.475 0.25)
+		(layers "F.Cu" "F.Mask" "F.Paste")
+		(roundrect_rratio 0.25)
+		(uuid "b2f31237-f8a5-4d02-8adf-d85b96e75bb7")
+	)
+	(pad "5" smd roundrect
+		(at -0.8875 1)
+		(size 1.475 0.25)
+		(layers "F.Cu" "F.Mask" "F.Paste")
+		(roundrect_rratio 0.25)
+		(uuid "c05a0335-c7e8-4cac-8ee0-1150466a35cd")
+	)
+	(pad "6" smd roundrect
+		(at 0.8875 1)
+		(size 1.475 0.25)
+		(layers "F.Cu" "F.Mask" "F.Paste")
+		(roundrect_rratio 0.25)
+		(uuid "cde418e0-80c9-4977-9e64-d7a9c7cbb0ea")
+	)
+	(pad "7" smd roundrect
+		(at 0.8875 0.5)
+		(size 1.475 0.25)
+		(layers "F.Cu" "F.Mask" "F.Paste")
+		(roundrect_rratio 0.25)
+		(uuid "d255a233-70ea-4a3e-9756-ab633d340f65")
+	)
+	(pad "8" smd roundrect
+		(at 0.8875 0)
+		(size 1.475 0.25)
+		(layers "F.Cu" "F.Mask" "F.Paste")
+		(roundrect_rratio 0.25)
+		(uuid "e89ae592-fe7c-429f-9e10-fce95c5e952b")
+	)
+	(pad "9" smd roundrect
+		(at 0.8875 -0.5)
+		(size 1.475 0.25)
+		(layers "F.Cu" "F.Mask" "F.Paste")
+		(roundrect_rratio 0.25)
+		(uuid "af87d6d5-350d-4910-bd3b-cbaf5e008a94")
+	)
+	(pad "10" smd roundrect
+		(at 0.8875 -1)
+		(size 1.475 0.25)
+		(layers "F.Cu" "F.Mask" "F.Paste")
+		(roundrect_rratio 0.25)
+		(uuid "303a6c50-ec98-4d01-8848-a7bffcf60101")
+	)
+	(embedded_fonts no)
+	(model "${KIPRJMOD}/3dmods/DAC80502DRXT.STEP"
+		(offset
+			(xyz 0 0 0)
+		)
+		(scale
+			(xyz 1 1 1)
+		)
+		(rotate
+			(xyz -90 -0 -0)
+		)
+	)
+)

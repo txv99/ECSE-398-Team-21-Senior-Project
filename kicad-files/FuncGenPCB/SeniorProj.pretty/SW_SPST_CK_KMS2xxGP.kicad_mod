@@ -1,0 +1,282 @@
+(footprint "SW_SPST_CK_KMS2xxGP"
+	(version 20260206)
+	(generator "pcbnew")
+	(generator_version "10.0")
+	(layer "F.Cu")
+	(descr "Microminiature SMT Side Actuated, 4.2 x 2.8 x 1.42mm with pegs, https://www.ckswitches.com/media/1482/kms.pdf")
+	(tags "Switch SPST KMS2")
+	(property "Reference" "REF**"
+		(at 0 -2.6 0)
+		(layer "F.SilkS")
+		(uuid "52a1953a-e92b-4693-a0e5-bc53053c039a")
+		(effects
+			(font
+				(size 1 1)
+				(thickness 0.15)
+			)
+		)
+	)
+	(property "Value" "SW_Push"
+		(at 0 3.2 0)
+		(layer "F.Fab")
+		(uuid "0cda2496-cd96-442f-afdd-47ce00e2a79f")
+		(effects
+			(font
+				(size 1 1)
+				(thickness 0.15)
+			)
+		)
+	)
+	(property "Datasheet" ""
+		(at 0 0 0)
+		(unlocked yes)
+		(layer "F.Fab")
+		(hide yes)
+		(uuid "2db98ad0-5315-4655-9234-b406e35f8f7d")
+		(effects
+			(font
+				(size 1.27 1.27)
+				(thickness 0.15)
+			)
+		)
+	)
+	(property "Description" "Push button switch, generic, two pins"
+		(at 0 0 0)
+		(unlocked yes)
+		(layer "F.Fab")
+		(hide yes)
+		(uuid "af897df1-99d4-46d5-b2a2-0ec7434aba5d")
+		(effects
+			(font
+				(size 1.27 1.27)
+				(thickness 0.15)
+			)
+		)
+	)
+	(sheetname "/ESP32_Control/")
+	(sheetfile "ESP32Cont.kicad_sch")
+	(attr smd)
+	(duplicate_pad_numbers_are_jumpers no)
+	(fp_line
+		(start -2.21 -1.56)
+		(end -1.11 -1.56)
+		(stroke
+			(width 0.12)
+			(type solid)
+		)
+		(layer "F.SilkS")
+		(uuid "f10bf9e9-41df-40b6-b403-ca5af6f05f40")
+	)
+	(fp_line
+		(start -2.21 -0.04)
+		(end -2.21 0.04)
+		(stroke
+			(width 0.12)
+			(type default)
+		)
+		(layer "F.SilkS")
+		(uuid "6c0fbe52-dcf9-4243-ada6-03a7647604c3")
+	)
+	(fp_line
+		(start 1.11 -1.56)
+		(end 2.21 -1.56)
+		(stroke
+			(width 0.12)
+			(type solid)
+		)
+		(layer "F.SilkS")
+		(uuid "2322954c-ae1b-4cff-88d3-f92245a250c8")
+	)
+	(fp_line
+		(start 2.21 -0.04)
+		(end 2.21 0.04)
+		(stroke
+			(width 0.12)
+			(type default)
+		)
+		(layer "F.SilkS")
+		(uuid "bcb2e96a-5434-4dff-bae3-ab23c83f4fa2")
+	)
+	(fp_line
+		(start -2.75 -1.95)
+		(end -2.75 2.4)
+		(stroke
+			(width 0.05)
+			(type default)
+		)
+		(layer "F.CrtYd")
+		(uuid "f82dce56-7ad1-4212-bb65-d827b7fd5b31")
+	)
+	(fp_line
+		(start -2.75 -1.95)
+		(end 2.75 -1.95)
+		(stroke
+			(width 0.05)
+			(type default)
+		)
+		(layer "F.CrtYd")
+		(uuid "65df2870-855c-46f5-85da-426785a9591d")
+	)
+	(fp_line
+		(start -2.75 2.4)
+		(end 2.75 2.4)
+		(stroke
+			(width 0.05)
+			(type default)
+		)
+		(layer "F.CrtYd")
+		(uuid "362967a2-c278-46e9-9cee-fe4704ef4893")
+	)
+	(fp_line
+		(start 2.75 -1.95)
+		(end 2.75 2.4)
+		(stroke
+			(width 0.05)
+			(type default)
+		)
+		(layer "F.CrtYd")
+		(uuid "98594097-46ed-4864-8b2d-6f9f68fbf359")
+	)
+	(fp_line
+		(start -2.1 -1.4)
+		(end -2.1 1.4)
+		(stroke
+			(width 0.1)
+			(type solid)
+		)
+		(layer "F.Fab")
+		(uuid "0daf514f-a1bd-4aac-bcc9-acb6d60a6a14")
+	)
+	(fp_line
+		(start -2.1 -1.4)
+		(end 2.1 -1.4)
+		(stroke
+			(width 0.1)
+			(type solid)
+		)
+		(layer "F.Fab")
+		(uuid "17cdf6a2-3e66-4b32-a4be-84436e5266c9")
+	)
+	(fp_line
+		(start -2.1 1.4)
+		(end 2.1 1.4)
+		(stroke
+			(width 0.1)
+			(type solid)
+		)
+		(layer "F.Fab")
+		(uuid "f816a3eb-ea1a-45cb-a1c2-517e802fb98a")
+	)
+	(fp_line
+		(start -1.25 1.4)
+		(end -1.25 2.15)
+		(stroke
+			(width 0.1)
+			(type solid)
+		)
+		(layer "F.Fab")
+		(uuid "97684a8e-57d5-4b50-b663-e4377c88dd66")
+	)
+	(fp_line
+		(start -1.25 2.15)
+		(end 1.25 2.15)
+		(stroke
+			(width 0.1)
+			(type solid)
+		)
+		(layer "F.Fab")
+		(uuid "23e276bb-ee0d-4240-8dbc-a1fe09d53b2a")
+	)
+	(fp_line
+		(start 1.25 1.4)
+		(end 1.25 2.15)
+		(stroke
+			(width 0.1)
+			(type solid)
+		)
+		(layer "F.Fab")
+		(uuid "f4befbe2-7c1d-4e8c-b36d-efb811ea011c")
+	)
+	(fp_line
+		(start 2.1 -1.4)
+		(end 2.1 1.4)
+		(stroke
+			(width 0.1)
+			(type solid)
+		)
+		(layer "F.Fab")
+		(uuid "a54e3d42-95a6-4588-8181-2b3d153960c7")
+	)
+	(fp_text user "${REFERENCE}"
+		(at 0 0 0)
+		(layer "F.Fab")
+		(uuid "ecfe34de-9283-4af2-a384-1a69bfd5cbc4")
+		(effects
+			(font
+				(size 0.5 0.5)
+				(thickness 0.075)
+			)
+		)
+	)
+	(pad "" np_thru_hole circle
+		(at -0.975 0.75)
+		(size 0.9 0.9)
+		(drill 0.9)
+		(layers "*.Cu" "*.Mask")
+		(uuid "868d0889-54b9-4a7d-a2af-da9ed222e7e7")
+	)
+	(pad "" np_thru_hole circle
+		(at 0.975 0.75)
+		(size 0.9 0.9)
+		(drill 0.9)
+		(layers "*.Cu" "*.Mask")
+		(uuid "9492e546-471b-40a5-9642-a83f796d1aca")
+	)
+	(pad "1" smd roundrect
+		(at -2.05 -0.8)
+		(size 0.9 1)
+		(layers "F.Cu" "F.Mask" "F.Paste")
+		(roundrect_rratio 0.15)
+		(uuid "07bb3271-d457-4aa3-934f-17fbed520cbf")
+	)
+	(pad "1" smd roundrect
+		(at 2.05 -0.8)
+		(size 0.9 1)
+		(layers "F.Cu" "F.Mask" "F.Paste")
+		(roundrect_rratio 0.15)
+		(uuid "77db3ba1-35d6-42c7-81e0-0c8e5d4327df")
+	)
+	(pad "2" smd roundrect
+		(at -2.05 0.8)
+		(size 0.9 1)
+		(layers "F.Cu" "F.Mask" "F.Paste")
+		(roundrect_rratio 0.15)
+		(uuid "b41a33f0-f8be-42d8-8663-4dccac12218d")
+	)
+	(pad "2" smd roundrect
+		(at 2.05 0.8)
+		(size 0.9 1)
+		(layers "F.Cu" "F.Mask" "F.Paste")
+		(roundrect_rratio 0.15)
+		(uuid "be2310ab-96b7-465b-9aa1-102f1e6ef1b1")
+	)
+	(pad "SH" smd roundrect
+		(at 0 -1.425)
+		(size 1.7 0.55)
+		(layers "F.Cu" "F.Mask" "F.Paste")
+		(roundrect_rratio 0.15)
+		(uuid "b3be09a6-3409-49a5-90aa-f7e249c2f958")
+	)
+	(embedded_fonts no)
+	(model "${KICAD10_3DMODEL_DIR}/Button_Switch_SMD.3dshapes/SW_SPST_CK_KMS2xxGP.step"
+		(offset
+			(xyz 0 0 0)
+		)
+		(scale
+			(xyz 1 1 1)
+		)
+		(rotate
+			(xyz 0 0 0)
+		)
+	)
+)

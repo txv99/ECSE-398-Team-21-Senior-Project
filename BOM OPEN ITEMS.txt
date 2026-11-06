@@ -1,0 +1,14 @@
+C6 - LCSC C91604
+
+C14 - C16 - Newark 84Y5725
+
+C64 - C65 - check on the mouser website
+
+U12 - Newark 54AK0020
+
+L2 - Newark as well 
+
+
+
+Components that need 3d models: 
+J9

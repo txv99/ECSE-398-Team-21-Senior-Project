@@ -1,0 +1,105 @@
+(footprint "VLS6045EX-100M"
+	(version 20260206)
+	(generator "pcbnew")
+	(generator_version "10.0")
+	(layer "F.Cu")
+	(property "Reference" "L*"
+		(at 0 -18 0)
+		(unlocked yes)
+		(layer "F.SilkS")
+		(uuid "90582870-400a-4189-983d-7b8dc01fb123")
+		(effects
+			(font
+				(size 1 1)
+				(thickness 0.1)
+			)
+		)
+	)
+	(property "Value" "VLS6045EX-100M"
+		(at 0 -16.5 0)
+		(unlocked yes)
+		(layer "F.Fab")
+		(uuid "69a5bcf8-9a33-4bd4-99ea-528b8560294b")
+		(effects
+			(font
+				(size 1 1)
+				(thickness 0.15)
+			)
+		)
+	)
+	(property "Datasheet" ""
+		(at 0 0 0)
+		(unlocked yes)
+		(layer "F.Fab")
+		(hide yes)
+		(uuid "5295d952-da77-4697-b7e7-fe98233fccba")
+		(effects
+			(font
+				(size 1 1)
+				(thickness 0.15)
+			)
+		)
+	)
+	(property "Description" ""
+		(at 0 0 0)
+		(unlocked yes)
+		(layer "F.Fab")
+		(hide yes)
+		(uuid "dd6ca8de-5049-4d47-b3ae-fe0e9507bd43")
+		(effects
+			(font
+				(size 1 1)
+				(thickness 0.15)
+			)
+		)
+	)
+	(attr smd)
+	(duplicate_pad_numbers_are_jumpers no)
+	(fp_rect
+		(start -3.5 -3)
+		(end 3.5 3)
+		(stroke
+			(width 0.1)
+			(type solid)
+		)
+		(fill no)
+		(layer "F.SilkS")
+		(uuid "086d1a8f-2a5b-4cad-8e79-892c892970df")
+	)
+	(fp_rect
+		(start -3.5 -3)
+		(end 3.5 3)
+		(stroke
+			(width 0.05)
+			(type default)
+		)
+		(fill no)
+		(layer "F.CrtYd")
+		(uuid "5f649010-e0d3-41b7-b580-585bcfa4047e")
+	)
+	(fp_text user "${REFERENCE}"
+		(at 0 -15 0)
+		(unlocked yes)
+		(layer "F.Fab")
+		(uuid "1d38c736-e9d4-4bda-9762-2127fa8e547c")
+		(effects
+			(font
+				(size 1 1)
+				(thickness 0.15)
+			)
+		)
+	)
+	(pad "1" smd rect
+		(at -2.1 0)
+		(size 2.3 5.1)
+		(layers "F.Cu" "F.Mask" "F.Paste")
+		(uuid "29d87615-6954-433e-b2df-738ba303fcfc")
+	)
+	(pad "2" smd rect
+		(at 2.1 0)
+		(size 2.3 5.1)
+		(layers "F.Cu" "F.Mask" "F.Paste")
+		(uuid "fa7ab075-8727-4912-b1a0-77bf866bf31a")
+	)
+	(embedded_fonts no)
+)
