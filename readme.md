@@ -1,10 +1,8 @@
 # ESP32 Function Generator — Team 21 Senior Project
 
-Minimal firmware for a bench function generator built around an ESP32 DevKitC (WROOM-32),
-using the ESP32's own built-in DAC pins (GPIO25/26) as a software-DDS waveform source, and
-a Wi-Fi status page to check settings remotely. There are no physical controls — frequency,
-waveform, gain, and offset are plain variables set once in `src/main.cpp` and pushed to the
-DAC at boot.
+Firmware for a bench function generator built on a 3.5" 480x320 ESP32-32E resistive-touch
+display board (LCDWIKI E32R35T: ST7796 + XPT2046). The ESP32's built-in DAC is a software-DDS
+waveform source, and the waveform is shown and configured on the touchscreen or a Wi-Fi page.
 
 **Status: firmware-first bring-up.** The code below reflects what is implemented and
 compiles today. It has *not* yet been validated against real analog output circuitry — see
@@ -24,12 +22,14 @@ compiles today. It has *not* yet been validated against real analog output circu
 
 | Component            | Part       | Role                                            |
 |-----------------------|------------|--------------------------------------------------|
-| MCU                   | ESP32 DevKitC (WROOM-32) | Runs firmware, hosts the internal DAC + Wi-Fi AP |
+| Display / touch       | ST7796 + XPT2046, 480x320 | Waveform view and all controls |
+| MCU                   | ESP32-32E (WROOM-32E) | Runs firmware, hosts the internal DAC + Wi-Fi AP |
 | Waveform generator    | ESP32 built-in DAC (GPIO25/26) | Software DDS (phase accumulator + lookup table) streamed via I2S, generates sine / triangle / square at 1 Hz–20 kHz, gain/offset applied digitally |
 | Connectivity           | ESP32 Wi-Fi (SoftAP)      | Serves a read-only status web page |
 
-No SPI/I2C peripherals, potentiometers, buttons, or display are used in this build — the
-only wiring involved is power/USB and (optionally) a probe/scope lead on GPIO25 or GPIO26.
+The only wiring is USB and a probe on **GPIO25**, the IIC_SCL pin of the board's 4-pin I2C
+header (don't connect an I2C device there). GPIO26 goes to the on-board speaker amp, which the
+firmware holds in shutdown, and is not on a header.
 
 ## Pinout
 
@@ -39,22 +39,29 @@ Defined centrally in `src/config.h`:
 |--------------------|------|-------------------------------------------|
 | DAC output (1)     | 25   | Fixed by silicon — ESP32 DAC_CHANNEL_1; always mirrors DAC output (2) |
 | DAC output (2)     | 26   | Fixed by silicon — ESP32 DAC_CHANNEL_2; always mirrors DAC output (1) |
+| LCD + touch SPI     | 14 SCK, 13 MOSI, 12 MISO | Shared bus; set in `platformio.ini` |
+| LCD CS / DC / backlight | 15 / 2 / 27 | Reset is tied to EN |
+| Touch CS           | 33   | XPT2046 |
+| Audio amp enable   | 4    | Held HIGH = amp off |
+| BOOT button        | 0    | Hold 2 s while running to recalibrate touch |
 
 ## Firmware Architecture
 
 ```
 src/
   config.h            DAC/Wi-Fi constants — single source of truth for hardware config
-  main.cpp             Sets frequency/waveform/gain/offset variables and starts DacWave + WebUI
+  main.cpp             Power-on settings; starts DacWave + WebUI + TouchUI
+  touchui.{h,cpp}      Touchscreen waveform view and controls (TFT_eSPI)
   waveform.{h,cpp}     The Waveform enum + waveformName(), shared by DacWave and WebUI
   dacwave.{h,cpp}      Software-DDS driver: phase accumulator + lookup tables, streamed to
                        the ESP32's built-in DAC (GPIO25/26) via I2S/DMA; gain/offset applied
                        digitally per sample
-  webui.{h,cpp}        SoftAP + HTTP server serving a live status/waveform-preview page
+  webui.{h,cpp}        SoftAP + HTTP server serving the control/waveform-preview page
 ```
 
-`main.cpp` is the only file that knows about both `DacWave` and `WebUI`; it sets the
-generator's parameters once at boot and mirrors that state to the web dashboard.
+`TouchUI` and `WebUI` both drive `DacWave` directly; `main.cpp` redraws the screen after a web change. The
+on-screen trace is computed from `DacWave::sampleAt()`, the same math the DAC task uses, so it
+includes clipping and sample steps. It is not a measurement of the pin.
 
 ## Current Behavior
 
@@ -68,13 +75,14 @@ generator's parameters once at boot and mirrors that state to the web dashboard.
    pushed to the `DacWave` instance.
 4. `WebUI::begin()` starts a Wi-Fi SoftAP (SSID `FuncGen`) and an HTTP server on port 80,
    reporting that same state.
+5. `TouchUI::begin()` starts the display; the first boot runs a four-corner touch
+   calibration, which is saved to NVS.
 
 ### Main loop
 
-The only thing `loop()` does is call `webui.handle()` to service pending HTTP requests —
-the DAC output runs entirely from its own background task and needs no attention from the
-main loop. To change frequency/waveform/gain/offset, edit the variables at the top of
-`main.cpp` and reflash.
+`loop()` polls the touchscreen and services HTTP requests; the DAC output runs from its own
+background task. On screen: pick the shape, toggle output, drag a slider, tap or hold `-`/`+`
+for fine steps, or tap a value to type it. Amplitude and DC level are nominal (3.3 V scale).
 
 ## Web Dashboard
 
@@ -86,14 +94,13 @@ On boot the ESP32 creates its own Wi-Fi access point:
 Connecting a phone/laptop to that AP and browsing to the device's SoftAP IP
 (printed to serial at boot, typically `192.168.4.1`) loads a single-page dashboard that:
 
-- Polls `GET /state` every 200 ms for `{freq, wave, gain, offset, enabled}` as JSON.
-- Renders the live numeric status.
-- Draws a schematic (not oscilloscope-accurate) preview of the current waveform shape
-  on an HTML canvas, purely client-side from the reported waveform type.
+- Controls shape, output on/off, frequency, amplitude and DC level. Changes are sent with
+  `POST /set` and appear on the touchscreen too; touchscreen changes appear on the page.
+- Polls `GET /state` every 300 ms.
+- Draws the waveform with the same math the DAC uses (not a measurement of the pin).
 
-This page mirrors whatever was hardcoded in `main.cpp` at boot — it does not read the
-actual analog signal off GPIO25/26, and there are no endpoints to change settings from
-the browser.
+Anyone connected to the AP can change the output, so change the default password if that
+matters.
 
 ## Build & Flash
 
@@ -136,7 +143,7 @@ See [RUNNING.md](RUNNING.md) for full step-by-step build/flash instructions.
   the range than lower down. Not yet scope-verified.
 - **Wi-Fi AP password (`12345678`) is hardcoded and trivially weak** — fine for a bench
   instrument on an isolated network, not fine if this ever needs to be trusted.
-- **No settings persistence beyond reflash** — changing frequency/waveform/gain/offset
-  requires editing `main.cpp` and re-uploading; there's no runtime control surface.
+- **Settings are not saved across power cycles** — the unit boots with the values at the top
+  of `main.cpp`. Only touch calibration is saved.
 - **No unit/HIL tests** — correctness has only been checked by reading the math, not by
   scope/multimeter measurement.

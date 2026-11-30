@@ -2,10 +2,9 @@
  * @file config.h
  * @brief Central hardware configuration for the ESP32 function generator.
  *
- * Single source of truth for the DAC pins/sample-rate constants and Wi-Fi AP
- * credentials. There is no other hardware in this build -- frequency,
- * waveform, gain, and offset are all just variables set in main.cpp, not
- * read from any physical control.
+ * Single source of truth for the DAC pins/sample-rate constants, touchscreen
+ * board pins and Wi-Fi AP credentials. The LCD/touch SPI pins are the one
+ * exception: TFT_eSPI needs them as build_flags, so they live in platformio.ini.
  */
 #pragma once
 
@@ -16,6 +15,8 @@
 // mode, so either pin (or both) can be used as the analog output.
 #define PIN_DAC1  25   // DAC_CHANNEL_1 / I2S "right"
 #define PIN_DAC2  26   // DAC_CHANNEL_2 / I2S "left"
+
+#define DAC_VREF 3.3f   // Nominal full-scale output (V), used to show codes as volts
 
 // I2S sample clock driving the DAC. Also the hard ceiling on output quality:
 // DAC_SAMPLE_RATE_HZ / GEN_FREQ_MAX is the worst-case samples-per-cycle at
@@ -33,6 +34,12 @@
 // ── Generator frequency range ─────────────────────────────────────────────────
 #define GEN_FREQ_MIN       1.0f      // Lower bound of the allowed frequency range (Hz)
 #define GEN_FREQ_MAX   20000.0f      // Upper bound of the allowed frequency range (Hz)
+
+// ── 3.5" ESP32-32E touchscreen board ──────────────────────────────────────────
+#define PIN_AUDIO_EN   4     // Speaker amp on GPIO26: HIGH = shut down
+#define PIN_BOOT_BTN   0     // Hold 2 s while running to recalibrate touch
+#define TFT_ROTATION   1     // Landscape; use 3 to flip 180 degrees
+#define TOUCH_PRESSURE 350   // Raise if phantom touches, lower if presses are missed
 
 // ── WiFi AP credentials ───────────────────────────────────────────────────────
 // The ESP32 hosts its own access point (rather than joining an existing

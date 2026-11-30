@@ -109,6 +109,17 @@ public:
         return static_cast<Waveform>(_waveformIdx.load(std::memory_order_relaxed));
     }
 
+    /**
+     * @brief The DAC code (0-255) the generator produces at sample index @p n.
+     *
+     * Uses the same per-sample math as the output task (assuming phase 0 at
+     * n = 0), so a display can draw exactly what is being sent to the DAC.
+     */
+    uint8_t sampleAt(uint32_t n) const;
+
+    /// @return true if gain + offset push any part of the cycle past 0-255.
+    bool isClipping() const;
+
 private:
     float _freqHz = 1000.0f;             ///< Cached last-commanded frequency (Hz), main-loop-only.
     Waveform _cachedWaveform = Waveform::SINE; ///< Cached last-commanded waveform, main-loop-only.

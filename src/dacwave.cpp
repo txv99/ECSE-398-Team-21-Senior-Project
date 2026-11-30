@@ -49,6 +49,11 @@ void buildTables() {
     }
 }
 
+// Gain then offset, unclamped. Shared by the output task and sampleAt().
+inline int scaleSample(uint8_t code, uint8_t gain, int offset) {
+    return 128 + ((int)code - 128) * gain / 255 + offset;
+}
+
 } // namespace
 
 void DacWave::genTask(void* param) {
@@ -70,8 +75,7 @@ void DacWave::genTask(void* param) {
         const uint8_t* table  = g_tables[wf];
 
         for (int i = 0; i < DAC_BUF_SAMPLES; i++) {
-            int raw = table[phase >> 24] - 128;                 // -128..127, centered
-            int scaled = 128 + (raw * gain) / 255 + offset;      // apply gain then offset
+            int scaled = scaleSample(table[phase >> 24], gain, offset);
             uint8_t sample = en ? (uint8_t)constrain(scaled, 0, 255) : 128; // 128 = mid-scale (muted)
             int16_t s16 = (int16_t)((uint16_t)sample << 8);
             buf[2 * i]     = s16; // left  -> GPIO26
@@ -143,6 +147,22 @@ void DacWave::setGain(uint8_t gain) {
 void DacWave::setOffset(uint8_t offset) {
     _offset.store(offset, std::memory_order_relaxed);
     Serial.printf("[DAC] offset=%u\n", offset);
+}
+
+uint8_t DacWave::sampleAt(uint32_t n) const {
+    if (!isEnabled()) return 128;
+    const uint32_t phase = n * _phaseInc.load(std::memory_order_relaxed); // wraps by design
+    const int v = scaleSample(g_tables[(int)getWaveform()][phase >> 24], getGain(),
+                              (int)getOffset() - 128);
+    return (uint8_t)constrain(v, 0, 255);
+}
+
+bool DacWave::isClipping() const {
+    for (uint8_t code : g_tables[(int)getWaveform()]) {
+        const int v = scaleSample(code, getGain(), (int)getOffset() - 128);
+        if (v < 0 || v > 255) return true;
+    }
+    return false;
 }
 
 void DacWave::setEnabled(bool on) {

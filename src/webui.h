@@ -1,66 +1,26 @@
 /**
  * @file webui.h
- * @brief Wi-Fi access point + HTTP status dashboard for the function
- *        generator.
+ * @brief Wi-Fi access point + HTTP control page for the function generator.
  *
- * Hosts a SoftAP (no external router required) and a small HTTP server that
- * serves a self-contained status page. The dashboard is READ-ONLY: it mirrors
- * the generator's state (set once, in main.cpp, from hardcoded variables) for
- * remote viewing; there are no endpoints to change it from the browser.
+ * Hosts a SoftAP (no external router required) and a small HTTP server with a
+ * self-contained page that shows and changes the generator's settings:
+ *   GET  /       the page
+ *   GET  /state  current settings as JSON
+ *   POST /set    any of freq, wave, gain, offset, enabled; replies with /state
  */
 #pragma once
 #include <Arduino.h>
-#include "waveform.h"
+#include "dacwave.h"
 
-/// Plain-data snapshot of everything the web dashboard reports.
-struct GenState {
-    float    freqHz;
-    Waveform waveform;
-    uint8_t  gain;
-    uint8_t  offset;
-    bool     enabled;
-};
-
-/**
- * @brief Owns the SoftAP and HTTP server that expose generator state over Wi-Fi.
- */
+/// Owns the SoftAP and HTTP server. Reads and changes the DacWave directly.
 class WebUI {
 public:
-    /**
-     * @brief Start the Wi-Fi SoftAP and HTTP server.
-     * @param initialState State to report until the first update() call.
-     *
-     * Must be called once from setup(), after the rest of the hardware is
-     * configured, since the AP SSID/password come from config.h and the
-     * server immediately becomes reachable once this returns.
-     */
-    void begin(const GenState& initialState);
+    /// Start the SoftAP and HTTP server. Call once, after DacWave::begin().
+    void begin(DacWave& dac);
 
     /**
-     * @brief Refresh the state mirrored to web clients.
-     * @param s Latest generator state to report via the /state endpoint.
-     *
-     * Not currently called after begin() -- main.cpp sets the generator's
-     * parameters once at boot and never changes them at runtime, so
-     * WebUI::begin()'s initial state is the only state ever reported. Kept
-     * as a public method for whenever the generator's state can change
-     * again (e.g. real control endpoints or physical inputs return).
+     * @brief Service pending HTTP requests. Call every loop iteration.
+     * @return true if a browser changed a setting (so the display can redraw).
      */
-    void update(const GenState& s);
-
-    /**
-     * @brief Service pending HTTP requests.
-     *
-     * Must be called every loop iteration (non-blocking) or the softAP's
-     * HTTP server will never respond to clients.
-     */
-    void handle();
-
-private:
-    // NOTE: currently unused/write-only in the implementation -- the actual
-    // state served by the HTTP handlers lives in a file-scope variable in
-    // webui.cpp (the handlers are free functions registered with the
-    // WebServer library and have no access to this instance). Kept here as
-    // the intended home for that state; see webui.cpp for details.
-    GenState _state = {};
+    bool handle();
 };
