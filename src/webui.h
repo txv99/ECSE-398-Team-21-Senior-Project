@@ -6,11 +6,13 @@
  * self-contained page that shows and changes the generator's settings:
  *   GET  /       the page
  *   GET  /state  current settings as JSON
- *   POST /set    any of freq, wave, gain, offset, enabled, relay; replies with /state
+ *   POST /set    any of freq, wave, gain, offset, enabled, relay, mode; replies with /state
+ *   GET  /tables the arbitrary demo shapes: [{"name","label","data":[256 codes]}]
  *
  * /state also reports "mode" ("pcb" or "local"), "link" (FuncGenPCB answering)
  * and "relay" (FuncGenPCB gain relay). In "pcb" mode the page shows amplitude
- * as % of the DDS output and DC as the offset DAC voltage, and SQUARE is refused.
+ * as % of the DDS output and DC as the offset DAC voltage, and only SINE/TRIANGLE
+ * are accepted (send mode=local with an arbitrary shape to switch modes first).
  */
 #pragma once
 #include <Arduino.h>

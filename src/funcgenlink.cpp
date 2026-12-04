@@ -115,10 +115,12 @@ void FuncGenLink::sendChanges(const DacWave& dac) {
 
     const Waveform w = dac.getWaveform();
     if ((int)w != _sent.wave) {
-        if (w == Waveform::SQUARE) {
-            // The AD9833's square output is a full-rail logic signal that the
-            // analog chain isn't designed for, so it is never sent.
-            if (!_squareWarned) Serial.println("[LINK] square is not sent to the FuncGenPCB");
+        if (!pcbCanMake(w)) {
+            // Square: the AD9833's square output is a full-rail logic signal the
+            // analog chain isn't designed for. Arbitrary shapes: the AD9833 can't
+            // make them. Either way the PCB keeps its last sine/triangle.
+            if (!_squareWarned)
+                Serial.println("[LINK] square/arbitrary shapes play locally only, not on the FuncGenPCB");
             _squareWarned = true;
         } else {
             send(w == Waveform::TRIANGLE ? "tri" : "sin");

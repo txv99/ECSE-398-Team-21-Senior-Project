@@ -32,7 +32,7 @@ float genFreqMax();
  * @brief Switch control mode, adapt the current settings to it, and save.
  *
  * Turns this board's DAC pins on or off, clamps the frequency to the new
- * range, replaces SQUARE with SINE in FuncGenPCB mode, and turns the
+ * range, replaces SQUARE / arbitrary shapes with SINE in FuncGenPCB mode, and turns the
  * FuncGenPCB relay off when leaving FuncGenPCB mode (the local UI has no
  * relay control).
  */

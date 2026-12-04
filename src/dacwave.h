@@ -67,7 +67,7 @@ public:
 
     /**
      * @brief Select which waveform shape the DAC outputs.
-     * @param w Desired waveform (SINE, TRIANGLE, or SQUARE).
+     * @param w Desired waveform (SINE, TRIANGLE, SQUARE or an arbitrary demo shape).
      *
      * Switches which precomputed lookup table the generator task reads from
      * on its next sample block. Does not affect the currently-set frequency.
@@ -129,12 +129,17 @@ public:
     uint8_t sampleAt(uint32_t n) const;
 
     /**
-     * @brief Ideal shape (0-255, gain and offset applied) at @p cyclePhase in [0, 1).
+     * @brief Ideal shape (0-255, gain applied around mid-scale) at @p cyclePhase in [0, 1).
      *
      * Unlike sampleAt() this ignores the DAC sample rate, so it can preview
      * frequencies far above what the internal DAC can produce (FuncGenPCB mode).
+     * Offset is not applied: on the FuncGenPCB it is a separate DC path (offset
+     * DAC), not a shift of these codes, so it can't clip the shape.
      */
     uint8_t shapeAt(double cyclePhase) const;
+
+    /// Raw 256-entry lookup table (0-255, no gain/offset) for @p w; valid after begin().
+    static const uint8_t* table(Waveform w);
 
     /// @return true if gain + offset push any part of the cycle past 0-255.
     bool isClipping() const;

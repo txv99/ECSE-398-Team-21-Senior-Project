@@ -14,6 +14,8 @@
  *
  * The header's "Settings" button opens a screen that switches the control mode
  * (FuncGenPCB / local + mirror) and the theme (dark / light). Both are saved.
+ * The "Arb" button opens a picker of arbitrary demo shapes; they play on this
+ * board's DAC (GPIO25), so picking one in FuncGenPCB mode switches to local mode.
  */
 #pragma once
 #include <Arduino.h>
@@ -51,6 +53,7 @@ private:
 
     bool     _keypad = false;        ///< true while the numeric keypad is open
     bool     _settings = false;      ///< true while the Settings screen is open
+    bool     _arbPicker = false;     ///< true while the arbitrary-shape picker is open
     Param    _param = P_FREQ;        ///< parameter being dragged / stepped / typed
     Grab     _grab = Grab::NONE;     ///< what the current touch is holding
     int      _stepDir = 0;           ///< -1 or +1 while a step button is held
@@ -66,6 +69,7 @@ private:
     int      _shownWave = -1;        ///< what drawButtons() last drew
     bool     _shownOn = false;
     bool     _shownRelay = false;
+    bool     _shownPcb = false;      ///< mode drawMain() last drew for
 
     char     _entry[10] = "";        ///< keypad text
 
@@ -77,6 +81,9 @@ private:
     void drawRow(Param p);
     void drawKeypad();
     void drawSettings();
+    void drawArbPicker();
+    bool arbPress(int x, int y);
+    bool modal() const { return _keypad || _settings || _arbPicker; }
     bool settingsPress(int x, int y);
     const char* paramName(Param p) const;
     void drawEntry(bool rangeError = false);
