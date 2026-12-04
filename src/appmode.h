@@ -8,7 +8,7 @@
  *
  * Control modes:
  *   FuncGenPCB mode: the touchscreen and web page set the FuncGenPCB over the
- *     UART link using its ranges (up to 12.5 MHz, sine/triangle, relay). This
+ *     UART link using its ranges (up to 1 MHz, sine/triangle, relay). This
  *     board's DAC pins (GPIO25/26) are switched off.
  *   Local + mirror mode: this board's own DAC generator runs (1 Hz - 20 kHz,
  *     square too) and every change is also copied to the FuncGenPCB.

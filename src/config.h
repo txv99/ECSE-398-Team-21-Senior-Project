@@ -59,10 +59,11 @@
 
 // ── Generator frequency range ─────────────────────────────────────────────────
 // The upper bound depends on the mode: genFreqMax() in appmode.h picks one.
-// In FuncGenPCB mode the AD9833 sets the limit (25 MHz clock / 2).
+// FuncGenPCB mode stops at 1 MHz: the AD9833 could go to 12.5 MHz, but the
+// board's analog output stage is designed for no more than about 1 MHz.
 #define GEN_FREQ_MIN             1.0f   // Lower bound of the allowed frequency range (Hz)
 #define GEN_FREQ_MAX_LOCAL   20000.0f   // This board's DAC (see DAC_SAMPLE_RATE_HZ)
-#define GEN_FREQ_MAX_PCB  12500000.0f   // FuncGenPCB AD9833
+#define GEN_FREQ_MAX_PCB   1000000.0f   // FuncGenPCB (output stage limit)
 
 // ── 3.5" ESP32-32E touchscreen board ──────────────────────────────────────────
 #define PIN_AUDIO_EN   4     // Speaker amp on GPIO26: HIGH = shut down

@@ -25,7 +25,7 @@ To switch modes, tap **Settings** at the top left of the touchscreen, then under
 | | FuncGenPCB mode | Local + mirror mode |
 | --- | --- | --- |
 | Signal source | FuncGenPCB only. This board's DAC (GPIO25/26) is not started. | This board's DAC **and** the FuncGenPCB |
-| Frequency | 1 Hz – 12.5 MHz | 1 Hz – 20 kHz |
+| Frequency | 1 Hz – 1 MHz (the PCB's output stage limit) | 1 Hz – 20 kHz |
 | Shape buttons | Sine, Triangle, **Relay** (FuncGenPCB gain relay), ON/OFF | Sine, Triangle, Square, ON/OFF. Square is not sent to the PCB. |
 | Amplitude | % of the DDS output (pot code / 256) | 0–3.3 V of this board's DAC |
 | DC level | Offset DAC voltage at TP19, 0–2.5 V | 0–3.3 V of this board's DAC |
