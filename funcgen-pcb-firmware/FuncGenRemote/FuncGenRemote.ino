@@ -77,7 +77,7 @@ void fg_command(const char *fmt, double value) {
   snprintf(msg, sizeof msg, fmt, value);
   link_send(msg);
 }
-void fg_setFrequency(double hz) { fg_command("f %.3f", hz); }          // 0 to 12.5 MHz
+void fg_setFrequency(double hz) { fg_command("f %.3f", hz); }          // 0 to 1 MHz
 void fg_setTriangle(bool tri) { link_send(tri ? "tri" : "sin"); }
 void fg_setAmplitude(uint8_t code) { fg_command("p %.0f", code); }     // Wiper 0..255
 void fg_setOffsetVolts(double v) { fg_command("v %.4f", v); }          // DAC A 0..2.4999 V

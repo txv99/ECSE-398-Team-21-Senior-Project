@@ -28,7 +28,7 @@ The remote sends the same commands you can type in the FuncGen's USB Serial Moni
 
 | Command | Effect | Range |
 | --- | --- | --- |
-| `f <hz>` | Set frequency and keep the shape | 0 to 12500000 (decimals allowed, e.g. `f 440.5`); resolution is about 0.093 Hz |
+| `f <hz>` | Set frequency and keep the shape | 0 to 1000000 (decimals allowed, e.g. `f 440.5`); resolution is about 0.093 Hz. Capped at 1 MHz for the output stage. |
 | `sin` / `tri` | Set the shape and keep the frequency | |
 | `p <code>` | Amplitude (digipot wiper) | 0 to 255, about code/256 of full DDS amplitude |
 | `v <volts>` | Offset DAC A voltage at TP19 | 0 to 2.4999 |

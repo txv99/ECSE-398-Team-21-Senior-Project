@@ -8,7 +8,7 @@
  * clipping and sample-rate steps -- but it is NOT a measurement of the pin.
  *
  * In FuncGenPCB mode (appmode.h) the controls use the PCB's ranges: frequency
- * up to 12.5 MHz, amplitude as % of the DDS output (pot code), DC as the offset
+ * up to 1 MHz, amplitude as % of the DDS output (pot code), DC as the offset
  * DAC voltage, and the third shape button becomes the PCB's gain relay. The
  * trace is then an ideal shape preview. A badge shows whether the PCB answers.
  *

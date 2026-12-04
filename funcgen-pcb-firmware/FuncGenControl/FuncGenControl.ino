@@ -30,7 +30,9 @@ constexpr int RELAY_PIN = 33;   // Gain relay driver, LOW = de-energized
 
 // ---------------- Device constants ----------------
 constexpr double MASTER_CLOCK_HZ = 25000000.0;  // Y1
-constexpr double MAX_OUTPUT_HZ = MASTER_CLOCK_HZ / 2.0;  // Nyquist limit of the AD9833
+// The AD9833 itself could reach MASTER_CLOCK_HZ / 2 (12.5 MHz), but the analog output stage
+// is designed for no more than about 1 MHz, so every command source is limited to that.
+constexpr double MAX_OUTPUT_HZ = 1000000.0;
 constexpr double DAC_VREF = 2.5;                // DAC80502 internal reference, gain 1, no divider
 
 constexpr uint8_t DAC_REG_SYNC = 0x02;
@@ -184,7 +186,7 @@ void showMenu() {
   Serial.println("  1: 1 kHz sine | 2: 2 kHz sine | t: 1 kHz triangle");
   Serial.println("  l/m/h: wiper 64/128/192 (about 25/50/75 %) | z/d: DAC A 0 V / 1.25 V");
   Serial.println("Typed commands:");
-  Serial.println("  f <hz>        set frequency, keep shape (0 to 12500000, e.g. f 440.5)");
+  Serial.println("  f <hz>        set frequency, keep shape (0 to 1000000, e.g. f 440.5)");
   Serial.println("  sin | tri     change shape, keep frequency");
   Serial.println("  p <0-255>     set wiper code (amplitude)");
   Serial.println("  v <volts>     set DAC A voltage (0 to 2.4999, e.g. v 0.75)");
@@ -253,7 +255,7 @@ void handleCommand(String line, Source src) {
   else if (cmd == "tri") setWave(currentHz, true);
   else if (cmd == "f") {
     if (!parseNumber(arg, n) || n < 0 || n > MAX_OUTPUT_HZ) {
-      reject(src, "Usage: f <hz>, 0 to 12500000");
+      reject(src, "Usage: f <hz>, 0 to 1000000");
       return;
     }
     setWave(n, currentTriangle);
