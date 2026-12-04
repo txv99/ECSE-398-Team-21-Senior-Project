@@ -28,7 +28,45 @@ namespace {
 // One lookup table per Waveform value, built once in begin() and read-only
 // for the lifetime of the program after that -- safe to share with the
 // generator task without any locking.
-uint8_t g_tables[3][DAC_TABLE_SIZE];
+uint8_t g_tables[WAVE_COUNT][DAC_TABLE_SIZE];
+
+float gauss(float t, float mu, float sigma) {
+    const float d = (t - mu) / sigma;
+    return expf(-0.5f * d * d);
+}
+
+// One period of each arbitrary demo shape, t in [0, 1). Any scale: the table
+// is normalized to the full 0-255 DAC range afterwards.
+float arbValue(Waveform w, float t) {
+    const float TWO_PI_T = 2.0f * PI * t;
+    switch (w) {
+        case Waveform::SAWTOOTH:    // linear ramp, then a sharp reset
+            return t;
+        case Waveform::ECG:         // P wave, QRS complex, T wave on a flat baseline
+            return 0.15f * gauss(t, 0.18f, 0.025f) - 0.12f * gauss(t, 0.37f, 0.008f) +
+                   1.00f * gauss(t, 0.40f, 0.010f) - 0.25f * gauss(t, 0.43f, 0.010f) +
+                   0.30f * gauss(t, 0.65f, 0.045f);
+        case Waveform::SINC: {      // sin(x)/x, +-3 lobes each side
+            const float x = (t - 0.5f) * 12.0f * PI;
+            return fabsf(x) < 1e-6f ? 1.0f : sinf(x) / x;
+        }
+        case Waveform::AM:          // 16-cycle carrier, 80 % sine envelope
+            return (1.0f + 0.8f * sinf(TWO_PI_T)) * sinf(16.0f * TWO_PI_T);
+        case Waveform::DAMPED:      // struck-bell ring-down: 10 cycles decaying
+            return expf(-5.0f * t) * sinf(10.0f * TWO_PI_T);
+        case Waveform::STAIRS:      // 8-step staircase
+            return floorf(t * 8.0f) / 7.0f;
+        case Waveform::FOURIER: {   // square from its first 5 odd harmonics (Gibbs ripple)
+            float v = 0;
+            for (int k = 1; k <= 9; k += 2) v += sinf(k * TWO_PI_T) / k;
+            return v;
+        }
+        case Waveform::CHIRP:       // 1 -> 13 cycles/period sweep, whole cycles so it loops cleanly
+            return sinf(TWO_PI_T * (1.0f + 6.0f * t));
+        default:
+            return 0;
+    }
+}
 
 void buildTables() {
     for (int i = 0; i < DAC_TABLE_SIZE; i++) {
@@ -47,6 +85,20 @@ void buildTables() {
         // SQUARE: high for the first half of the cycle, low for the second --
         // matches the AD9833 driver's 50% duty square wave.
         g_tables[(int)Waveform::SQUARE][i] = (phase < 0.5f) ? 255 : 0;
+    }
+
+    // Arbitrary shapes: compute, then stretch min..max to 0..255 so each one
+    // uses the DAC's full swing (gain/offset then apply as for the others).
+    for (int w = FIRST_ARB; w < WAVE_COUNT; w++) {
+        static float v[DAC_TABLE_SIZE];
+        float lo = 1e9f, hi = -1e9f;
+        for (int i = 0; i < DAC_TABLE_SIZE; i++) {
+            v[i] = arbValue((Waveform)w, (float)i / DAC_TABLE_SIZE);
+            lo = min(lo, v[i]);
+            hi = max(hi, v[i]);
+        }
+        for (int i = 0; i < DAC_TABLE_SIZE; i++)
+            g_tables[w][i] = (uint8_t)lroundf((v[i] - lo) * 255.0f / (hi - lo));
     }
 }
 
@@ -171,9 +223,12 @@ uint8_t DacWave::sampleAt(uint32_t n) const {
 uint8_t DacWave::shapeAt(double cyclePhase) const {
     if (!isEnabled()) return 128;
     const int idx = (int)(cyclePhase * DAC_TABLE_SIZE) & (DAC_TABLE_SIZE - 1);
-    const int v = scaleSample(g_tables[(int)getWaveform()][idx], getGain(),
-                              (int)getOffset() - 128);
+    const int v = scaleSample(g_tables[(int)getWaveform()][idx], getGain(), 0);
     return (uint8_t)constrain(v, 0, 255);
+}
+
+const uint8_t* DacWave::table(Waveform w) {
+    return g_tables[(int)w < WAVE_COUNT ? (int)w : 0];
 }
 
 bool DacWave::isClipping() const {

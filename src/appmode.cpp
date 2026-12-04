@@ -39,7 +39,7 @@ void applyPcbMode(DacWave& dac, FuncGenLink& link, bool pcb) {
     gPcbMode = pcb;
     dac.setLocalOutput(!pcb);
     dac.setFrequency(dac.getFrequency());            // clamp to the new range
-    if (pcb && dac.getWaveform() == Waveform::SQUARE) dac.setWaveform(Waveform::SINE);
+    if (pcb && !pcbCanMake(dac.getWaveform())) dac.setWaveform(Waveform::SINE);
     if (!pcb) link.setRelay(false);                  // no relay control in local mode
     Serial.printf("[MODE] %s\n", pcb ? "FuncGenPCB mode" : "local + mirror mode");
 }

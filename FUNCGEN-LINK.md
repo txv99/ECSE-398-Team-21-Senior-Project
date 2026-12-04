@@ -24,12 +24,12 @@ To switch modes, tap **Settings** at the top left of the touchscreen, then under
 
 | | FuncGenPCB mode | Local + mirror mode |
 | --- | --- | --- |
-| Signal source | FuncGenPCB only. This board's DAC (GPIO25/26) is not started. | This board's DAC **and** the FuncGenPCB |
+| Signal source | FuncGenPCB only. This board's DAC pins (GPIO25/26) are switched off. | This board's DAC **and** the FuncGenPCB |
 | Frequency | 1 Hz – 1 MHz (the PCB's output stage limit) | 1 Hz – 20 kHz |
-| Shape buttons | Sine, Triangle, **Relay** (FuncGenPCB gain relay), ON/OFF | Sine, Triangle, Square, ON/OFF. Square is not sent to the PCB. |
+| Shape buttons | Sine, Tri, **Relay** (FuncGenPCB gain relay), Arb, ON/OFF | Sine, Tri, Square, Arb, ON/OFF. Square and Arb shapes are not sent to the PCB. |
 | Amplitude | % of the DDS output (pot code / 256) | 0–3.3 V of this board's DAC |
 | DC level | Offset DAC voltage at TP19, 0–2.5 V | 0–3.3 V of this board's DAC |
-| Waveform view | Ideal shape preview (no volt scale) | What this board's DAC outputs |
+| Waveform view | Ideal shape × amplitude preview (no volt scale; the offset is a separate DC path) | What this board's DAC outputs |
 
 When you switch modes, the current settings are adapted:
 - The frequency is clamped to the new range.
@@ -38,6 +38,29 @@ When you switch modes, the current settings are adapted:
 - Amplitude and DC level keep their 0–255 setting, so their displayed units change.
 
 The web page follows the mode the touchscreen is in.
+
+## Arbitrary demo waveforms
+
+The FuncGenPCB's AD9833 can only make sine, triangle and square. To show something more interesting on a scope, the screen board's own 8-bit DAC can play eight built-in arbitrary shapes. It reads each one from a 256-point lookup table at 256 kS/s:
+
+| Shape | What you see on the scope |
+| --- | --- |
+| Sawtooth | Linear ramp with a sharp reset |
+| Heartbeat | ECG-style P wave, QRS spike and T wave |
+| Sinc pulse | sin(x)/x: a main lobe with ringing side lobes |
+| AM | 16-cycle carrier inside an 80 % sine envelope |
+| Damped ring | A struck-bell sine decaying over 10 cycles |
+| Staircase | Eight equal steps, so you can see the DAC settle |
+| Fourier sq. | A square built from its first 5 odd harmonics (Gibbs ripple) |
+| Chirp | A sweep from 1 to 13 cycles per period |
+
+- **Touchscreen:** tap **Arb** to open a picker with a thumbnail of each shape. While one is playing, the Arb button shows its name. Tap Sine, Tri or Square to leave it.
+- **Web page:** use the **Arbitrary** dropdown below the shape buttons.
+- **In FuncGenPCB mode,** picking a shape switches to Local + mirror mode first, because only this board can play it. The picker and the page both say this before you choose. The FuncGenPCB keeps its last sine or triangle.
+- **Scope:** probe **GPIO25 = I2C header P4 pin 3**, with ground on **P4 pin 4**. This is the same header as the link's RX and GND, and both work at once. Start at 1 kHz with **Amplitude 3.30 V** and **DC level 1.66 V**, at 0.5 V/div and 200 µs/div.
+- **Frequency:** 100 Hz to 2 kHz looks best. The table always has 256 points per period, but the DAC samples at a fixed 256 kS/s, so higher frequencies get fewer samples per period. At 20 kHz that is only 12.8, which visibly smears AM, Chirp and Fourier sq. The output is unfiltered, so expect small steps at 8 bits.
+
+To add a shape, add an entry to `Waveform` in `src/waveform.h`, give it a name and label in `src/waveform.cpp`, and add a case to `arbValue()` in `src/dacwave.cpp` that returns one period for t in [0, 1). The table is scaled to fill 0–255 automatically. The touchscreen picker has room for 8 tiles.
 
 ## Light and dark theme
 

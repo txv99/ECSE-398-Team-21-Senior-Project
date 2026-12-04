@@ -19,7 +19,8 @@ TFT_eSPI tft;
 constexpr int SCR_W = 480;
 constexpr int SCOPE_Y = 22, SCOPE_H = 128;            // 2 DAC codes per pixel
 constexpr int DIV_W = 48;                             // 10 time divisions
-constexpr int BTN_Y = 155, BTN_H = 38, BTN_W = 116, BTN_PITCH = 121;
+constexpr int BTN_Y = 155, BTN_H = 38, BTN_W = 92, BTN_PITCH = 97;   // 5 buttons
+constexpr int BTN_ARB = 3, BTN_POWER = 4;
 constexpr int ROW_Y = 199, ROW_H = 38, ROW_PITCH = 41;
 constexpr int VAL_W = 150;                            // value box: tap to type
 constexpr int MINUS_X = 156, STEP_W = 44, PLUS_X = SCR_W - STEP_W;
@@ -35,6 +36,10 @@ constexpr int HDR_BTN_W = 74, HDR_BTN_H = 20, HDR_HIT_W = 110, HDR_HIT_H = SCOPE
 constexpr int SET_ROW1_Y = 66, SET_ROW2_Y = 176, SET_BTN_H = 50;
 constexpr int SET_BTN_W = 228, SET_X1 = 8, SET_X2 = 244;
 constexpr int SET_DONE_Y = 256, SET_DONE_H = 56;
+
+// Arbitrary-shape picker: 4 x 2 tiles with a thumbnail each, Back at the bottom
+constexpr int ARB_COLS = 4, ARB_X = 4, ARB_Y = 56, ARB_W = 114, ARB_H = 100;
+constexpr int ARB_PX = 119, ARB_PY = 106, ARB_BACK_Y = 270, ARB_BACK_H = 46;
 
 // ── Colours (RGB565), set by applyTheme() ─────────────────────────────────────
 struct Palette {
@@ -184,6 +189,7 @@ float TouchUI::sliderPos(Param p) const {
 }
 
 void TouchUI::drawMain() {
+    _shownPcb = pcbMode();
     tft.fillScreen(C_BG);
     button(0, 0, HDR_BTN_W, HDR_BTN_H, "Settings", C_PANEL, C_TEXT, 2);
     drawScope();
@@ -274,25 +280,31 @@ void TouchUI::drawLink() {
 }
 
 void TouchUI::showLink() {
-    if (!_keypad && !_settings) drawLink();
+    if (!modal()) drawLink();
 }
 
 void TouchUI::drawButtons() {
-    static const char* const NAMES[] = {"Sine", "Triangle", "Square"};
+    static const char* const NAMES[] = {"Sine", "Tri", "Square"};
+    const Waveform w = _dac->getWaveform();
     for (int i = 0; i < 3; i++) {
         if (pcbMode() && i == 2) {             // no square on the PCB: gain relay instead
             const bool r = _link->relay();
             button(i * BTN_PITCH, BTN_Y, BTN_W, BTN_H, r ? "Relay ON" : "Relay off",
-                   r ? C_WARN : C_PANEL, r ? C_BG : C_TEXT);
+                   r ? C_WARN : C_PANEL, r ? C_BG : C_TEXT, 2);
             continue;
         }
-        choice(i * BTN_PITCH, BTN_Y, BTN_W, BTN_H, NAMES[i], (int)_dac->getWaveform() == i);
+        choice(i * BTN_PITCH, BTN_Y, BTN_W, BTN_H, NAMES[i], (int)w == i);
     }
+    // Arb: shows the playing shape's name, or opens the picker
+    if (isArb(w))
+        button(BTN_ARB * BTN_PITCH, BTN_Y, BTN_W, BTN_H, waveformLabel(w), C_ACCENT, C_BG, 2);
+    else
+        button(BTN_ARB * BTN_PITCH, BTN_Y, BTN_W, BTN_H, "Arb", C_PANEL, C_TEXT);
     _shownRelay = _link->relay();
     const bool on = _dac->isEnabled();
-    _shownWave = (int)_dac->getWaveform();
+    _shownWave = (int)w;
     _shownOn = on;
-    button(3 * BTN_PITCH, BTN_Y, BTN_W, BTN_H, on ? "ON" : "OFF", on ? C_ON : C_OFF, C_TEXT);
+    button(BTN_POWER * BTN_PITCH, BTN_Y, BTN_W, BTN_H, on ? "ON" : "OFF", on ? C_ON : C_OFF, C_TEXT);
 }
 
 void TouchUI::drawRow(Param p) {
@@ -313,7 +325,11 @@ void TouchUI::drawRow(Param p) {
 }
 
 void TouchUI::sync() {
-    if (_keypad || _settings) return;   // drawMain() catches up when they close
+    if (modal()) return;                // drawMain() catches up when they close
+    if (_shownPcb != pcbMode()) {       // mode changed from the web page: new layout
+        drawMain();
+        return;
+    }
     if (_shownWave != (int)_dac->getWaveform() || _shownOn != _dac->isEnabled() ||
         _shownRelay != _link->relay())
         drawButtons();
@@ -380,6 +396,43 @@ void TouchUI::drawSettings() {
     button(SET_X1, SET_DONE_Y, SCR_W - 2 * SET_X1, SET_DONE_H, "Done", C_PANEL, C_TEXT);
 }
 
+void TouchUI::drawArbPicker() {
+    tft.fillScreen(C_BG);
+    tft.setTextDatum(TL_DATUM);
+    tft.setTextPadding(0);
+    tft.setTextColor(C_TEXT, C_BG);
+    tft.drawString("Arbitrary waveforms", 8, 6, 4);
+    tft.setTextColor(pcbMode() ? C_WARN : C_MUTED, C_BG);
+    tft.drawString(pcbMode() ? "Switches to Local + mirror mode: the PCB can't play these"
+                             : "Probe GPIO25 (P4 pin 3), GND P4 pin 4. Best at 100 Hz-2 kHz",
+                   8, 34, 2);
+
+    const Waveform cur = _dac->getWaveform();
+    for (int k = 0; k < ARB_COUNT; k++) {
+        const Waveform w = (Waveform)(FIRST_ARB + k);
+        const int x = ARB_X + (k % ARB_COLS) * ARB_PX, y = ARB_Y + (k / ARB_COLS) * ARB_PY;
+        const bool sel = w == cur;
+        const uint16_t fill = sel ? C_ACCENT : C_PANEL, ink = sel ? C_BG : C_TEXT;
+        tft.fillRoundRect(x, y, ARB_W, ARB_H, 5, fill);
+        tft.setTextDatum(TC_DATUM);
+        tft.setTextColor(ink, fill);
+        tft.drawString(waveformLabel(w), x + ARB_W / 2, y + 4, 2);
+
+        // Thumbnail: one period of the raw table
+        const uint8_t* t = DacWave::table(w);
+        const int tx = x + 6, ty = y + 26, tw = ARB_W - 12, th = ARB_H - 34;
+        const uint16_t line = sel ? C_BG : C_TRACE;
+        int px = tx, py = ty + (255 - t[0]) * (th - 1) / 255;
+        for (int i = 1; i < tw; i++) {
+            const int ny = ty + (255 - t[i * DAC_TABLE_SIZE / tw]) * (th - 1) / 255;
+            tft.drawLine(px, py, tx + i, ny, line);
+            px = tx + i;
+            py = ny;
+        }
+    }
+    button(ARB_X, ARB_BACK_Y, SCR_W - 2 * ARB_X, ARB_BACK_H, "Back", C_PANEL, C_TEXT);
+}
+
 // ── Input ─────────────────────────────────────────────────────────────────────
 
 bool TouchUI::step(Param p, int dir, int mult) {
@@ -427,9 +480,14 @@ bool TouchUI::onPress(int x, int y) {
         drawSettings();
         return false;
     }
-    for (int i = 0; i < 4; i++) {
+    for (int i = 0; i < 5; i++) {
         if (!inRect(x, y, i * BTN_PITCH, BTN_Y, BTN_W, BTN_H)) continue;
-        if (i == 3)                  _dac->setEnabled(!_dac->isEnabled());
+        if (i == BTN_ARB) {
+            _arbPicker = true;
+            drawArbPicker();
+            return false;
+        }
+        if (i == BTN_POWER)           _dac->setEnabled(!_dac->isEnabled());
         else if (pcbMode() && i == 2) _link->setRelay(!_link->relay());
         else                          _dac->setWaveform((Waveform)i);
         drawButtons();
@@ -520,6 +578,24 @@ bool TouchUI::keypadPress(int x, int y) {
     return false;
 }
 
+bool TouchUI::arbPress(int x, int y) {
+    if (inRect(x, y, 0, ARB_BACK_Y, SCR_W, ARB_BACK_H)) {
+        _arbPicker = false;
+        drawMain();
+        return false;
+    }
+    for (int k = 0; k < ARB_COUNT; k++) {
+        const int tx = ARB_X + (k % ARB_COLS) * ARB_PX, ty = ARB_Y + (k / ARB_COLS) * ARB_PY;
+        if (!inRect(x, y, tx, ty, ARB_W, ARB_H)) continue;
+        if (pcbMode()) applyPcbMode(*_dac, *_link, false);   // only this board's DAC can play it
+        _dac->setWaveform((Waveform)(FIRST_ARB + k));
+        _arbPicker = false;
+        drawMain();
+        return true;
+    }
+    return false;
+}
+
 bool TouchUI::settingsPress(int x, int y) {
     if (inRect(x, y, 0, SET_ROW1_Y, SCR_W, SET_BTN_H)) {          // control mode
         const bool pcb = x < SET_X2;
@@ -555,6 +631,7 @@ bool TouchUI::handle() {
             _bootPressedAt = 0;
             _keypad = false;
             _settings = false;
+            _arbPicker = false;
             calibrate();
             drawMain();
             while (digitalRead(PIN_BOOT_BTN) == LOW) delay(10);
@@ -576,9 +653,10 @@ bool TouchUI::handle() {
         return false;
     }
     _misses = 0;
-    if (_down) return (_keypad || _settings) ? false : onHold(x);
+    if (_down) return modal() ? false : onHold(x);
     if (++_hits < 2) return false;       // need two good reads before acting
     _down = true;
+    if (_arbPicker) return arbPress(x, y);
     if (_settings) return settingsPress(x, y);
     return _keypad ? keypadPress(x, y) : onPress(x, y);
 }

@@ -78,7 +78,8 @@ includes clipping and sample steps. It is not a measurement of the pin.
 ### Boot sequence (`setup()`)
 
 1. Serial console starts at 115200 baud.
-2. `DacWave::begin()` builds the sine/triangle/square lookup tables, brings up the I2S
+2. `DacWave::begin()` builds the sine/triangle/square and 8 arbitrary demo lookup tables
+   (see [FUNCGEN-LINK.md](FUNCGEN-LINK.md#arbitrary-demo-waveforms)), brings up the I2S
    peripheral in built-in-DAC mode, and starts a background FreeRTOS task that streams
    samples to GPIO25/26 continuously from then on.
 3. `main.cpp`'s hardcoded `FREQUENCY_HZ`/`WAVEFORM`/`GAIN`/`OFFSET`/`ENABLED` variables are
@@ -91,8 +92,8 @@ includes clipping and sample steps. It is not a measurement of the pin.
 ### Main loop
 
 `loop()` polls the touchscreen and services HTTP requests; the DAC output runs from its own
-background task. On screen: pick the shape, toggle output, drag a slider, tap or hold `-`/`+`
-for fine steps, or tap a value to type it. Amplitude and DC level are nominal (3.3 V scale).
+background task. On screen: pick the shape (or an arbitrary demo shape under **Arb**), toggle
+output, drag a slider, tap or hold `-`/`+` for fine steps, or tap a value to type it. Amplitude and DC level are nominal (3.3 V scale).
 
 ## Web Dashboard
 

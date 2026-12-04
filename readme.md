@@ -6,7 +6,7 @@ on a custom PCB (KiCad, `kicad-files/FuncGenPCB/`), plus firmware for two ESP32s
 
 | Folder | Runs on | What it does |
 | --- | --- | --- |
-| `src/` (PlatformIO, `platformio.ini`) | 3.5" E32R35T touchscreen ESP32 | Touchscreen + Wi-Fi control panel. Sets the FuncGenPCB over a UART link. A **Settings** screen switches between FuncGenPCB mode and local + mirror mode (its own DAC), and between light and dark themes. See [TOUCHSCREEN-FIRMWARE.md](TOUCHSCREEN-FIRMWARE.md), [RUNNING.md](RUNNING.md) and [FUNCGEN-LINK.md](FUNCGEN-LINK.md). |
+| `src/` (PlatformIO, `platformio.ini`) | 3.5" E32R35T touchscreen ESP32 | Touchscreen + Wi-Fi control panel. Sets the FuncGenPCB over a UART link. A **Settings** screen switches between FuncGenPCB mode and local + mirror mode (its own DAC), and between light and dark themes. An **Arb** picker plays 8 arbitrary demo shapes (heartbeat, sinc, AM, chirp, ...) on its DAC for scope demos. See [TOUCHSCREEN-FIRMWARE.md](TOUCHSCREEN-FIRMWARE.md), [RUNNING.md](RUNNING.md) and [FUNCGEN-LINK.md](FUNCGEN-LINK.md). |
 | `funcgen-pcb-firmware/` (Arduino sketches) | ESP32 DevKit on the FuncGenPCB | `FuncGenControl` drives the AD9833, MCP41010 amplitude pot, DAC80502 offset DAC and gain relay, and accepts commands over USB and the UART link. Also contains the bench guide, bring-up test results and `LINK-PROTOCOL.md`. Start with [funcgen-pcb-firmware/NEXT-STEPS.md](funcgen-pcb-firmware/NEXT-STEPS.md). |
 
 UART link wiring (115200 8N1): touchscreen GPIO21 (P3 pin 4) → FuncGenPCB GPIO16 (J5 pin 6), touchscreen GPIO32 (P4 pin 2) ← FuncGenPCB GPIO17 (J5 pin 7), and GND (P4 pin 4) to GND.

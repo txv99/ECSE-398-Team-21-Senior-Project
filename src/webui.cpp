@@ -54,6 +54,9 @@ static const char PAGE_HTML[] PROGMEM = R"rawhtml(<!DOCTYPE html>
   .row input[type=number] { width:104px; padding:8px; border-radius:6px; font-size:1rem;
          border:1px solid var(--border); background:var(--field); color:var(--fg); }
   .row span { width:22px; color:var(--muted); }
+  .row select { flex:1; padding:8px; border-radius:6px; font-size:1rem;
+         border:1px solid var(--border); background:var(--field); color:var(--fg); }
+  .note { color:var(--muted); font-size:.85rem; margin:-8px 0 8px 100px; }
 </style>
 </head>
 <body>
@@ -70,6 +73,9 @@ static const char PAGE_HTML[] PROGMEM = R"rawhtml(<!DOCTYPE html>
   <button data-wave="SINE">Sine</button><button data-wave="TRIANGLE">Triangle</button>
   <button data-wave="SQUARE" id="third">Square</button><button id="power">-</button>
 </div>
+<div class="row"><label for="arb">Arbitrary</label>
+  <select id="arb"><option value="">Choose a demo shape...</option></select></div>
+<div class="note" id="arbNote"></div>
 <div class="row"><label for="fN">Frequency</label>
   <input type="range" id="fR" min="0" max="1000" aria-label="Frequency slider">
   <input type="number" id="fN" step="any"><span>Hz</span></div>
@@ -88,7 +94,9 @@ let seq = 0;             // bumped on every local change, so stale polls are ign
 
 // ---- Same math as DacWave: table lookup, gain, offset, clamp. This is what is
 // sent to the DAC, not a measurement of the pin. ----
+let arbs = {};            // arbitrary shapes from /tables: name -> 256 DAC codes
 function tableValue(wave, i) {
+  if (arbs[wave]) return arbs[wave][i];
   const p = i / 256;
   if (wave === 'SINE') return Math.round(127.5 + 127.5 * Math.sin(2 * Math.PI * p));
   if (wave === 'TRIANGLE') return Math.round(p < 0.5 ? 510 * p : 510 * (1 - p));
@@ -98,8 +106,9 @@ function scale(code) { return 128 + Math.trunc((code - 128) * s.gain / 255) + s.
 const pcb = () => s.mode === 'pcb';
 function sampleAt(n) {
   if (!s.enabled) return 128;
-  if (pcb()) {             // ideal shape: n is a position in cycles, not a DAC sample
-    return Math.min(255, Math.max(0, scale(tableValue(s.wave, Math.floor((n - Math.floor(n)) * 256)))));
+  if (pcb()) {             // ideal shape x amplitude; the PCB's offset is a separate DC path
+    const code = tableValue(s.wave, Math.floor((n - Math.floor(n)) * 256));
+    return 128 + Math.trunc((code - 128) * s.gain / 255);
   }
   const inc = Math.round(s.freq * 4294967296 / s.rate);
   const i = Math.floor(((n * inc) % 4294967296) / 16777216);
@@ -162,6 +171,10 @@ function render() {
   $('oL').textContent = pcb() ? 'Offset DAC' : 'DC level';
   document.querySelectorAll('[data-wave]').forEach(b =>
     b.classList.toggle('sel', b.dataset.wave === s.wave));
+  if (document.activeElement !== $('arb')) $('arb').value = arbs[s.wave] ? s.wave : '';
+  $('arbNote').textContent = pcb()
+    ? "Choosing one switches to Local + mirror mode. It plays on the screen board's DAC: probe GPIO25 (P4 pin 3)."
+    : "Plays on the screen board's DAC: probe GPIO25 (P4 pin 3). Looks best at 100 Hz - 2 kHz.";
   if (pcb()) {             // no square on the PCB: this button is its gain relay
     $('third').textContent = s.relay ? 'Relay ON' : 'Relay off';
     $('third').classList.toggle('sel', s.relay);
@@ -251,6 +264,26 @@ const toDc  = o => pcb() ? (o * 257 * s.pcbVref / 65536).toFixed(3) : (o * s.vre
 typed('fN', v => change({freq: Math.min(s.fmax, Math.max(s.fmin, v))}));
 typed('aN', v => change({gain: clamp255(pcb() ? v * 256 / 100 : v * 255 / s.vref)}));
 typed('oN', v => change({offset: clamp255(pcb() ? v * 65536 / s.pcbVref / 257 : v * 255 / s.vref)}));
+// Arbitrary shapes (the PCB's AD9833 can't make them): switch to local mode if needed.
+$('arb').onchange = e => {
+  const v = e.target.value;
+  e.target.blur();
+  if (s && v) change(pcb() ? {mode: 'local', wave: v} : {wave: v});
+};
+async function loadArbs() {
+  try {
+    const list = await request('/tables');
+    for (const a of list) {
+      arbs[a.name] = a.data;
+      const o = document.createElement('option');
+      o.value = a.name; o.textContent = a.label;
+      $('arb').appendChild(o);
+    }
+    if (s) render();
+  } catch (e) { setTimeout(loadArbs, 2000); }
+}
+loadArbs();
+
 function showTheme() {
   $('theme').textContent = document.body.classList.contains('light') ? 'Dark mode' : 'Light mode';
 }
@@ -289,6 +322,28 @@ static void handleState() {
     server.send(200, "application/json", buf);
 }
 
+/// The arbitrary shapes' lookup tables, so the page can draw them (~9 KB, fetched once).
+static void handleTables() {
+    String out;
+    out.reserve(ARB_COUNT * (DAC_TABLE_SIZE * 4 + 48) + 8);
+    out += '[';
+    for (int w = FIRST_ARB; w < WAVE_COUNT; w++) {
+        if (w > FIRST_ARB) out += ',';
+        out += "{\"name\":\"";  out += waveformName((Waveform)w);
+        out += "\",\"label\":\""; out += waveformLabel((Waveform)w);
+        out += "\",\"data\":[";
+        const uint8_t* t = DacWave::table((Waveform)w);
+        for (int i = 0; i < DAC_TABLE_SIZE; i++) {
+            if (i) out += ',';
+            out += t[i];
+        }
+        out += "]}";
+    }
+    out += ']';
+    server.sendHeader("Cache-Control", "max-age=3600");
+    server.send(200, "application/json", out);
+}
+
 /// Parse a numeric request argument; false if it is malformed or out of range.
 static bool numArg(const char* name, float lo, float hi, float& out) {
     const String str = server.arg(name);
@@ -305,12 +360,17 @@ static void handleSet() {
     float f = 0, g = 0, o = 0, e = 0, r = 0;
     int w = -1;
     if (hasW)
-        for (int i = 0; i < 3; i++)
+        for (int i = 0; i < WAVE_COUNT; i++)
             if (server.arg("wave") == waveformName((Waveform)i)) w = i;
-    if (pcbMode() && w == (int)Waveform::SQUARE) w = -1;   // the PCB has no square
+    // mode=pcb|local is applied first, so "switch to local + play an arb" works in one request.
+    const bool hasM = server.hasArg("mode");
+    const String m = server.arg("mode");
+    const bool modeOk = !hasM || m == "pcb" || m == "local";
+    const bool pcbAfter = hasM ? (m == "pcb") : pcbMode();
+    if (pcbAfter && w >= 0 && !pcbCanMake((Waveform)w)) w = -1;   // PCB: sine/triangle only
 
-    if (!(hasF || hasW || hasG || hasO || hasE || hasR) || (hasW && w < 0) ||
-        (hasF && !numArg("freq", GEN_FREQ_MIN, genFreqMax(), f)) ||
+    if (!(hasF || hasW || hasG || hasO || hasE || hasR || hasM) || (hasW && w < 0) || !modeOk ||
+        (hasF && !numArg("freq", GEN_FREQ_MIN, pcbAfter ? GEN_FREQ_MAX_PCB : GEN_FREQ_MAX_LOCAL, f)) ||
         (hasG && !numArg("gain", 0, 255, g)) ||
         (hasO && !numArg("offset", 0, 255, o)) ||
         (hasE && !numArg("enabled", 0, 1, e)) ||
@@ -318,6 +378,7 @@ static void handleSet() {
         server.send(400, "text/plain", "bad value");
         return;
     }
+    if (hasM && pcbAfter != pcbMode()) applyPcbMode(*gDac, *gLink, pcbAfter);
     if (hasF) gDac->setFrequency(f);
     if (hasW) gDac->setWaveform((Waveform)w);
     if (hasG) gDac->setGain((uint8_t)lroundf(g));
@@ -340,6 +401,7 @@ void WebUI::begin(DacWave& dac, FuncGenLink& link) {
     server.on("/",      handleRoot);
     server.on("/state", handleState);
     server.on("/set",   HTTP_POST, handleSet);
+    server.on("/tables", handleTables);
     server.begin();
 }
 
