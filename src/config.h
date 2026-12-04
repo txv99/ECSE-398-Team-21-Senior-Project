@@ -2,63 +2,73 @@
  * @file config.h
  * @brief Central hardware configuration for the ESP32 function generator.
  *
- * This is the single source of truth for pin assignments and hardware
- * constants. Every other module includes this file instead of hardcoding
- * GPIO numbers, so rewiring the board only ever requires editing this file.
- *
- * NOTE: none of the values below have been validated against an assembled
- * circuit yet — see readme.md "Known Limitations" before trusting them for
- * anything beyond firmware bring-up on a bare ESP32 + breakout boards.
+ * Single source of truth for the DAC pins/sample-rate constants, touchscreen
+ * board pins and Wi-Fi AP credentials. The LCD/touch SPI pins are the one
+ * exception: TFT_eSPI needs them as build_flags, so they live in platformio.ini.
  */
 #pragma once
 
-// ── SPI bus (VSPI hardware peripheral) ──────────────────────────────────────
-// All three SPI devices (AD9833 DDS + two MCP41010 digital pots) share this
-// single physical bus. They are distinguished purely by their own CS pin —
-// SCK/MOSI/MISO are common to all of them.
-#define PIN_SPI_SCK   18   // SPI clock, shared by all devices
-#define PIN_SPI_MOSI  23   // SPI data out (ESP32 -> peripherals)
-#define PIN_SPI_MISO  19   // AD9833/MCP41010 don't need MISO; wired but unused
+// ── What this board controls (first-boot default) ───────────────────────────
+// The mode is switched at runtime on the touchscreen (Settings) and saved in
+// NVS; this only picks the mode used before anything has been saved.
+// 1 = FuncGenPCB mode: the touchscreen and web page set the FuncGenPCB (AD9833
+//     DDS, digipot amplitude, offset DAC, gain relay) over the UART link below,
+//     using its real ranges. This board's own DAC output stays off.
+// 0 = Local + mirror mode: the original standalone generator on GPIO25/26, with
+//     every change also copied to the FuncGenPCB (square stays local only).
+#ifndef FUNCGEN_PCB_MODE
+#define FUNCGEN_PCB_MODE 1
+#endif
 
-// ── AD9833 chip-select ───────────────────────────────────────────────────────
-// Active-low. Held HIGH (deselected) whenever this chip is not being written.
-#define PIN_DDS_CS     5
+// ── UART link to the FuncGenPCB ESP32 (115200 8N1, see FUNCGEN-LINK.md) ───────
+// GPIO16/17 (the usual UART2 pins) drive this board's RGB LED and are not on a
+// header, so the link uses two header pins instead:
+//   TX = GPIO21: SPI header P3 pin 4 (SPI_CS; the SD card uses GPIO5 for its CS)
+//   RX = GPIO32: I2C header P4 pin 2 (IIC_SDA, 10k pull-up R34 to 3.3 V)
+//   GND:         I2C header P4 pin 4
+#define PIN_LINK_TX  21
+#define PIN_LINK_RX  32
+#define LINK_BAUD    115200UL
 
-// ── MCP41010 chip-selects ────────────────────────────────────────────────────
-// Two separate digital potentiometer ICs, one per analog shaping function.
-// Each needs its own CS pin since they sit on the same MOSI/SCK/MISO lines.
-#define PIN_GAIN_CS   17   // Controls output amplitude/gain stage
-#define PIN_OFFSET_CS 16   // Controls output DC offset stage
+// FuncGenPCB offset DAC (DAC80502 channel A): internal 2.5 V reference, gain 1.
+// The 0-255 "offset" setting maps to DAC code offset * 257 (0 .. 65535).
+#define PCB_DAC_VREF 2.5f
 
-// ── SSD1306 OLED (I2C) ───────────────────────────────────────────────────────
-// Standard 128x64 monochrome OLED used for local (no-Wi-Fi-required) status.
-#define PIN_I2C_SDA  21
-#define PIN_I2C_SCL  22
-#define OLED_ADDR    0x3C   // Common default I2C address for SSD1306 boards
-#define OLED_WIDTH   128
-#define OLED_HEIGHT   64
+// ── Internal DAC output ───────────────────────────────────────────────────────
+// GPIO25 (DAC1) and GPIO26 (DAC2) are the ESP32's only two DAC-capable pins --
+// fixed by the silicon, cannot be reassigned. DacWave (dacwave.cpp) drives
+// both with the same generated signal via the I2S peripheral's built-in-DAC
+// mode, so either pin (or both) can be used as the analog output.
+#define PIN_DAC1  25   // DAC_CHANNEL_1 / I2S "right"
+#define PIN_DAC2  26   // DAC_CHANNEL_2 / I2S "left"
 
-// ── ADC1 analog inputs (ADC2 unusable while WiFi is active) ──────────────────
-// The ESP32 disables ADC2 whenever the Wi-Fi radio is running, and this
-// firmware always runs a SoftAP (see WebUI). All three pots are therefore
-// deliberately wired to ADC1-capable pins so they keep working with Wi-Fi on.
-#define PIN_POT_FREQ   32   // ADC1_CH4 - sets output frequency (log scale)
-#define PIN_POT_GAIN   33   // ADC1_CH5 - sets output gain/amplitude
-#define PIN_POT_OFFSET 34   // ADC1_CH6 - sets output DC offset
+#define DAC_VREF 3.3f   // Nominal full-scale output (V), used to show codes as volts
 
-// ── Pushbutton (waveform select) ──────────────────────────────────────────────
-// Wired to ground when pressed; firmware enables the internal pull-up so the
-// pin reads HIGH when idle and LOW when pressed.
-#define PIN_BTN_WAVE   25
+// I2S sample clock driving the DAC. Also the hard ceiling on output quality:
+// DAC_SAMPLE_RATE_HZ / GEN_FREQ_MAX is the worst-case samples-per-cycle at
+// the top of the frequency range (256000 / 20000 = 12.8 here) -- fewer
+// samples per cycle means more harmonic distortion, but the fundamental
+// frequency itself stays exact (see DacWave::setFrequency's phase-accumulator
+// math). Raise this if the board can drive the DAC faster and cleaner;
+// lower it (or lower GEN_FREQ_MAX) if output looks noisy near the top of range.
+#define DAC_SAMPLE_RATE_HZ 256000UL
+#define DAC_TABLE_SIZE     256   // samples per waveform cycle (== 2^8, matches the
+                                  // 8 MSBs of the 32-bit phase accumulator used as
+                                  // the table index)
+#define DAC_BUF_SAMPLES    256   // samples per DMA buffer fill in DacWave's generator task
 
-// ── AD9833 DDS parameters ─────────────────────────────────────────────────────
-// DDS_MCLK_HZ must match the crystal/oscillator actually populated on the
-// AD9833 breakout board — it is the divisor in the frequency-register math
-// (see DDS::pushFreq in dds.cpp). If the board uses a different master clock,
-// this value MUST be updated or every commanded frequency will be wrong.
-#define DDS_MCLK_HZ    25000000UL
-#define DDS_FREQ_MIN       1.0f      // Lower bound of the frequency pot's range (Hz)
-#define DDS_FREQ_MAX   20000.0f      // Upper bound of the frequency pot's range (Hz)
+// ── Generator frequency range ─────────────────────────────────────────────────
+// The upper bound depends on the mode: genFreqMax() in appmode.h picks one.
+// In FuncGenPCB mode the AD9833 sets the limit (25 MHz clock / 2).
+#define GEN_FREQ_MIN             1.0f   // Lower bound of the allowed frequency range (Hz)
+#define GEN_FREQ_MAX_LOCAL   20000.0f   // This board's DAC (see DAC_SAMPLE_RATE_HZ)
+#define GEN_FREQ_MAX_PCB  12500000.0f   // FuncGenPCB AD9833
+
+// ── 3.5" ESP32-32E touchscreen board ──────────────────────────────────────────
+#define PIN_AUDIO_EN   4     // Speaker amp on GPIO26: HIGH = shut down
+#define PIN_BOOT_BTN   0     // Hold 2 s while running to recalibrate touch
+#define TFT_ROTATION   1     // Landscape; use 3 to flip 180 degrees
+#define TOUCH_PRESSURE 350   // Raise if phantom touches, lower if presses are missed
 
 // ── WiFi AP credentials ───────────────────────────────────────────────────────
 // The ESP32 hosts its own access point (rather than joining an existing
