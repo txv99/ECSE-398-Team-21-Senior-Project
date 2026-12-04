@@ -8,14 +8,14 @@ GPIO16 and GPIO17 (the usual UART2 pins) drive this board's RGB LED and aren't o
 
 | Signal | This board (E32R35T) | FuncGenPCB ESP32 DevKit |
 | --- | --- | --- |
-| TX → RX | **GPIO21**, SPI header **P3 pin 4** (SPI_CS) | **GPIO16** (RX2, J5 pin 6) |
+| TX → RX | **GPIO23**, SPI header **P3 pin 1** (SPI_MOSI) | **GPIO16** (RX2, J5 pin 6) |
 | RX ← TX | **GPIO32**, I2C header **P4 pin 2** (IIC_SDA, 10 kΩ pull-up on board) | **GPIO17** (TX2, J5 pin 7) |
 | GND | I2C header **P4 pin 4** | GND |
 
 - Use 3.3 V logic on both ends, with no level shifter.
 - Don't connect the P4 3.3 V pin (pin 1) to the other board.
 - Don't plug an SPI or I2C module into P3 or P4 while the link is wired.
-- The SD card slot still works, because it uses GPIO5 for its chip select.
+- Leave the SD card slot unused while the link is wired: TX shares GPIO23 with the card's MOSI. The firmware never uses the card, and its chip select (GPIO5) stays high, so an inserted card is ignored.
 - Link settings: 115200 baud, 8N1, ASCII lines ending in `\n`. Pins and baud rate are in `src/config.h` (`PIN_LINK_TX`, `PIN_LINK_RX`, `LINK_BAUD`).
 
 ## The two control modes

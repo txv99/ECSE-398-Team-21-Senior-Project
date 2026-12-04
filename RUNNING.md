@@ -4,7 +4,7 @@ Step-by-step instructions for building and flashing this firmware on the 3.5" ES
 touch display board (E32R35T) using VS Code + the PlatformIO extension. For architecture/
 behavior details, see [TOUCHSCREEN-FIRMWARE.md](TOUCHSCREEN-FIRMWARE.md); this file is just "how do I get it running."
 
-To control the FuncGenPCB, wire three jumpers to its ESP32: GPIO21 (P3 pin 4) to its GPIO16, GPIO32
+To control the FuncGenPCB, wire three jumpers to its ESP32: GPIO23 (P3 pin 1) to its GPIO16, GPIO32
 (P4 pin 2) to its GPIO17, and GND (P4 pin 4) to its GND. See [FUNCGEN-LINK.md](FUNCGEN-LINK.md).
 Otherwise only USB power is needed. Everything is set on the touchscreen or the Wi-Fi page.
 
