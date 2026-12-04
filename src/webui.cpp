@@ -1,368 +1,351 @@
 /**
  * @file webui.cpp
- * @brief Implementation of the Wi-Fi status dashboard (see webui.h for the
- *        public API).
+ * @brief Implementation of the Wi-Fi control page (see webui.h).
  *
- * The entire web page (HTML/CSS/JS) is stored as one PROGMEM string and
- * served verbatim from flash -- there is no SPIFFS/LittleFS filesystem
- * involved, which keeps deployment to "flash the firmware" with no separate
- * file-upload step.
+ * The page is one PROGMEM string served from flash, so deployment is just
+ * "flash the firmware" with no filesystem upload.
  */
 #include "webui.h"
 #include "config.h"
+#include "appmode.h"
 #include <WiFi.h>
 #include <WebServer.h>
+#include <math.h>
 
 static WebServer server(80);
-static GenState  gState;   ///< Process-wide mirror of the last state passed to WebUI::update().
+static DacWave*  gDac = nullptr;
+static FuncGenLink* gLink = nullptr;
+static bool      gChanged = false;   ///< set by /set, consumed by WebUI::handle()
 
-// Pending command from the last unconsumed POST /set request. Single
-// producer (handleSet(), on the same task as loop() via server.handleClient())
-// and single consumer (WebUI::pollCommand(), called from main.cpp's loop()),
-// so no locking is needed -- this mirrors the gState pattern above.
-static GenCommand gPendingCmd;
-static bool       gHasPendingCmd = false;
-
-// ── HTML page (stored in flash) ──────────────────────────────────────────────
-// PROGMEM keeps this out of RAM (it's only ever read via send_P, never
-// modified), which matters because the whole page/script is embedded as one
-// string literal here rather than loaded from a filesystem.
-static const char PAGE_HTML[] PROGMEM = R"rawhtml(
-<!DOCTYPE html>
-<html>
+static const char PAGE_HTML[] PROGMEM = R"rawhtml(<!DOCTYPE html>
+<html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Function Generator</title>
 <style>
-  body { background:#111; color:#0f0; font-family:monospace; margin:20px; max-width:520px; }
-  h2   { color:#0ff; }
-  #info { font-size:1.2em; margin:12px 0; }
-  #mode { font-size:0.7em; padding:2px 8px; border-radius:999px; border:1px solid #0f0; margin-left:8px; }
-  #mode.remote { color:#111; background:#0f0; }
-  canvas { border:1px solid #0f0; display:block; margin:10px 0; width:100%; height:120px; }
-  .row { display:flex; justify-content:space-between; margin:4px 0; font-size:0.9em; }
-  .btnrow { display:flex; gap:8px; margin:10px 0; }
-  button { flex:1; background:#222; color:#0f0; border:1px solid #0f0; border-radius:6px; padding:8px; font-family:monospace; cursor:pointer; }
-  button.active { background:#0f0; color:#111; font-weight:bold; }
-  .ctrl { margin:14px 0; }
-  input[type=range] { width:100%; accent-color:#0f0; }
-  input[type=number] { width:100px; background:#111; color:#0f0; border:1px solid #0f0; font-family:monospace; padding:4px; }
+  /* Dark theme (default); body.light overrides. The canvas reads --grid, --label, --trace. */
+  body { --bg:#0b0f14; --fg:#f4f7fa; --muted:#9aa7b4; --ok:#4ade80; --bad:#fb923c;
+         --scope:#08100c; --grid:#24342c; --label:#7d8b96; --trace:#3cff3c;
+         --btn:#222b36; --sel:#3cbcff; --selfg:#04121c; --off:#b93038; --on:#2aac53;
+         --field:#131a22; --border:#3a4654; }
+  body.light { --bg:#f5f7fa; --fg:#111827; --muted:#4b5563; --ok:#15803d; --bad:#c2410c;
+         --scope:#eef3ef; --grid:#c9d3cc; --label:#5b6670; --trace:#0a8f2a;
+         --btn:#dde3ea; --sel:#0b74d1; --selfg:#ffffff; --off:#d9434b; --on:#23a04a;
+         --field:#ffffff; --border:#b8c2cc; }
+  * { box-sizing:border-box; }
+  body { background:var(--bg); color:var(--fg); font-family:system-ui,sans-serif;
+         max-width:720px; margin:0 auto; padding:16px; }
+  h1 { font-size:1.2rem; margin:0; flex:1; }
+  .top, .info, .btns, .row { display:flex; align-items:center; gap:8px; }
+  .info { justify-content:space-between; }
+  #link { font-size:.85rem; color:var(--ok); } #link.bad { color:var(--bad); }
+  .info { color:var(--muted); font-size:.85rem; margin:12px 0 4px; min-height:1.2em; }
+  #flag.clip, #pcb.clip { color:var(--bad); font-weight:600; }
+  canvas { width:100%; display:block; background:var(--scope); border-radius:6px; }
+  .btns { margin:12px 0; }
+  button { flex:1; padding:12px 4px; border:0; border-radius:6px; background:var(--btn);
+           color:var(--fg); font-size:1rem; cursor:pointer; }
+  button.sel { background:var(--sel); color:var(--selfg); }
+  #power { background:var(--off); color:#fff; } #power.on { background:var(--on); }
+  #theme { flex:none; padding:6px 12px; font-size:.85rem; }
+  .row { margin:14px 0; } .row label { width:92px; color:var(--muted); }
+  .row input[type=range] { flex:1; min-width:60px; accent-color:var(--sel); }
+  .row input[type=number] { width:104px; padding:8px; border-radius:6px; font-size:1rem;
+         border:1px solid var(--border); background:var(--field); color:var(--fg); }
+  .row span { width:22px; color:var(--muted); }
 </style>
 </head>
 <body>
-<h2>ESP32 Function Generator <span id="mode">LOCAL</span></h2>
-<div id="info">Loading...</div>
-<canvas id="wave" width="480" height="120"></canvas>
-
-<div class="btnrow" id="waveBtns">
-  <button onclick="setWave('SINE')">Sine</button>
-  <button onclick="setWave('TRIANGLE')">Triangle</button>
-  <button onclick="setWave('SQUARE')">Square</button>
+<script>   // theme before first paint: saved choice, else the device's preference
+  if ((localStorage.getItem('theme') ||
+       (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark')) === 'light')
+    document.body.classList.add('light');
+</script>
+<div class="top"><h1>Function Generator</h1><span id="link">Connecting...</span>
+  <button id="theme" aria-label="Switch light or dark theme"></button></div>
+<div class="info"><span id="scale"></span><span id="pcb"></span><span id="flag"></span></div>
+<canvas id="wave" width="960" height="320"></canvas>
+<div class="btns">
+  <button data-wave="SINE">Sine</button><button data-wave="TRIANGLE">Triangle</button>
+  <button data-wave="SQUARE" id="third">Square</button><button id="power">-</button>
 </div>
-
-<div class="ctrl">
-  <div class="row"><span>Frequency (Hz)</span>
-    <input type="number" id="freqNum" min="1" max="20000" step="1" onchange="setFreq(this.value)"></div>
-  <input type="range" id="freqSlider" min="1" max="20000" step="1"
-         oninput="freqSliderMoved(this.value)" onchange="setFreq(this.value)">
-</div>
-
-<div class="ctrl">
-  <div class="row"><span>Gain</span><span id="gainVal">128</span></div>
-  <input type="range" id="gainSlider" min="0" max="255" step="1"
-         oninput="gainSliderMoved(this.value)" onchange="setGain(this.value)">
-</div>
-
-<div class="ctrl">
-  <div class="row"><span>Offset</span><span id="offsetVal">128</span></div>
-  <input type="range" id="offsetSlider" min="0" max="255" step="1"
-         oninput="offsetSliderMoved(this.value)" onchange="setOffset(this.value)">
-</div>
-
-<div class="btnrow">
-  <button id="enableBtn" onclick="toggleEnabled()">ON / OFF</button>
-</div>
-
+<div class="row"><label for="fN">Frequency</label>
+  <input type="range" id="fR" min="0" max="1000" aria-label="Frequency slider">
+  <input type="number" id="fN" step="any"><span>Hz</span></div>
+<div class="row"><label for="aN">Amplitude</label>
+  <input type="range" id="aR" min="0" max="255" aria-label="Amplitude slider">
+  <input type="number" id="aN" step="0.01" min="0"><span id="aU">Vpp</span></div>
+<div class="row"><label for="oN" id="oL">DC level</label>
+  <input type="range" id="oR" min="0" max="255" aria-label="DC level slider">
+  <input type="number" id="oN" step="0.01" min="0"><span id="oU">V</span></div>
 <script>
-// Client-side only: draws an illustrative waveform shape based on the
-// reported type. This is NOT a real-time trace of the analog output --
-// there is no data acquisition/feedback path from the circuit into the
-// ESP32, so this is purely a schematic preview for the viewer's benefit.
-const canvas = document.getElementById('wave');
-const ctx    = canvas.getContext('2d');
-const info   = document.getElementById('info');
-const modeEl = document.getElementById('mode');
+const $ = id => document.getElementById(id);
+let s = null;            // last known settings
+let pending = null;      // changes not sent yet
+let sending = false;
+let seq = 0;             // bumped on every local change, so stale polls are ignored
 
-// Tracks which sliders the user is actively dragging, so the 200ms /state
-// poll doesn't yank the handle out from under their pointer mid-drag.
-const dragging = new Set();
-['freqSlider','gainSlider','offsetSlider'].forEach(id => {
-  const el = document.getElementById(id);
-  el.addEventListener('pointerdown', () => dragging.add(id));
-  el.addEventListener('pointerup',   () => dragging.delete(id));
-});
-
-let lastEnabled = true;
-
-function drawWave(type) {
-  const W = canvas.width, H = canvas.height, MID = H / 2;
-  ctx.clearRect(0, 0, W, H);
-  ctx.strokeStyle = '#0f0';
-  ctx.lineWidth   = 2;
-  ctx.beginPath();
-  const cycles = 3;
-  for (let x = 0; x < W; x++) {
-    const t = (x / W) * cycles * 2 * Math.PI;
-    let y;
-    if (type === 'SINE')     y = MID - Math.sin(t) * (MID - 8);
-    else if (type === 'TRIANGLE') y = MID - (2/Math.PI)*Math.asin(Math.sin(t)) * (MID - 8);
-    else {  // SQUARE
-      y = Math.sin(t) >= 0 ? 8 : H - 8;
-    }
-    x === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+// ---- Same math as DacWave: table lookup, gain, offset, clamp. This is what is
+// sent to the DAC, not a measurement of the pin. ----
+function tableValue(wave, i) {
+  const p = i / 256;
+  if (wave === 'SINE') return Math.round(127.5 + 127.5 * Math.sin(2 * Math.PI * p));
+  if (wave === 'TRIANGLE') return Math.round(p < 0.5 ? 510 * p : 510 * (1 - p));
+  return p < 0.5 ? 255 : 0;
+}
+function scale(code) { return 128 + Math.trunc((code - 128) * s.gain / 255) + s.offset - 128; }
+const pcb = () => s.mode === 'pcb';
+function sampleAt(n) {
+  if (!s.enabled) return 128;
+  if (pcb()) {             // ideal shape: n is a position in cycles, not a DAC sample
+    return Math.min(255, Math.max(0, scale(tableValue(s.wave, Math.floor((n - Math.floor(n)) * 256)))));
   }
-  ctx.stroke();
+  const inc = Math.round(s.freq * 4294967296 / s.rate);
+  const i = Math.floor(((n * inc) % 4294967296) / 16777216);
+  return Math.min(255, Math.max(0, scale(tableValue(s.wave, i))));
+}
+function clipping() {
+  for (let i = 0; i < 256; i++) {
+    const v = scale(tableValue(s.wave, i));
+    if (v < 0 || v > 255) return true;
+  }
+  return false;
+}
+function timePerDiv(hz) {      // smallest 1-2-5 step showing at least two cycles
+  const want = 0.2 / hz, dec = Math.pow(10, Math.floor(Math.log10(want)));
+  for (const m of [1, 2, 5, 10]) if (m * dec >= want * 0.9999) return m * dec;
+}
+const css = v => getComputedStyle(document.body).getPropertyValue(v).trim();
+function draw() {
+  const c = $('wave'), g = c.getContext('2d'), W = c.width, H = c.height;
+  const y = code => H - 4 - code / 255 * (H - 8);
+  g.clearRect(0, 0, W, H);
+  g.strokeStyle = css('--grid'); g.fillStyle = css('--label'); g.font = '18px system-ui';
+  g.lineWidth = 1;
+  g.beginPath();
+  for (let i = 1; i < 10; i++) { g.moveTo(i * W / 10, 0); g.lineTo(i * W / 10, H); }
+  if (pcb()) {             // no volt scale on the preview: quarter-height lines
+    for (let q = 1; q < 4; q++) { g.moveTo(0, q * H / 4); g.lineTo(W, q * H / 4); }
+  } else for (let v = 0; v <= s.vref; v++) {
+    const yy = y(v * 255 / s.vref);
+    g.moveTo(0, yy); g.lineTo(W, yy);
+    g.fillText(v + ' V', 4, yy - 4);
+  }
+  g.stroke();
+  const t = timePerDiv(s.freq), perPx = t * 10 / W * s.rate;
+  g.strokeStyle = s.enabled ? css('--trace') : css('--muted'); g.lineWidth = 3;
+  g.beginPath();
+  for (let x = 0; x < W; x++) {
+    const yy = y(pcb() ? sampleAt(x * t * 10 / W * s.freq) : sampleAt(Math.floor(x * perPx + 1e-6)));
+    x ? g.lineTo(x, yy) : g.moveTo(x, yy);
+  }
+  g.stroke();
+  const r = v => +v.toPrecision(3);
+  $('scale').textContent = (t >= 0.9995 ? r(t) + ' s' : t >= 0.9995e-3 ? r(t * 1e3) + ' ms'
+                            : t >= 0.9995e-6 ? r(t * 1e6) + ' µs' : r(t * 1e9) + ' ns')
+                          + (pcb() ? '/div   preview' : '/div   1 V/div');
+  $('pcb').textContent = s.link ? 'PCB linked' : 'PCB no link';
+  $('pcb').className = s.link ? '' : 'clip';
+  const clip = !pcb() && s.enabled && clipping();
+  $('flag').textContent = clip ? 'CLIPPING' : s.enabled ? 'OUTPUT ON' : 'OUTPUT OFF';
+  $('flag').className = clip ? 'clip' : '';
 }
 
-// Fire-and-forget POST to /set. Errors are swallowed -- the next /state
-// poll will simply show whatever the device actually did (or didn't) apply.
-function sendSet(params) {
-  fetch('/set?' + new URLSearchParams(params), { method: 'POST' }).catch(() => {});
+function render() {
+  const put = (id, v) => { if (document.activeElement !== $(id) || $(id).type === 'range') $(id).value = v; };
+  put('fR', Math.log(s.freq / s.fmin) / Math.log(s.fmax / s.fmin) * 1000);
+  put('fN', +s.freq.toFixed(2));
+  put('aR', s.gain);   put('aN', toAmp(s.gain));
+  put('oR', s.offset); put('oN', toDc(s.offset));
+  $('aU').textContent = pcb() ? '%' : 'Vpp';
+  $('oL').textContent = pcb() ? 'Offset DAC' : 'DC level';
+  document.querySelectorAll('[data-wave]').forEach(b =>
+    b.classList.toggle('sel', b.dataset.wave === s.wave));
+  if (pcb()) {             // no square on the PCB: this button is its gain relay
+    $('third').textContent = s.relay ? 'Relay ON' : 'Relay off';
+    $('third').classList.toggle('sel', s.relay);
+  } else {
+    $('third').textContent = 'Square';
+  }
+  $('power').textContent = s.enabled ? 'ON' : 'OFF';
+  $('power').classList.toggle('on', s.enabled);
+  draw();
 }
 
-function setWave(type) {
-  document.querySelectorAll('#waveBtns button').forEach(b => {
-    b.classList.toggle('active', b.textContent.toUpperCase() === type);
-  });
-  sendSet({ wave: type });
+function link(ok) {
+  $('link').textContent = ok ? 'Connected' : 'No connection';
+  $('link').className = ok ? '' : 'bad';
+}
+async function request(url, opt) {
+  const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 4000);
+  try {
+    const r = await fetch(url, Object.assign({signal: ctl.signal, cache: 'no-store'}, opt));
+    if (!r.ok) throw new Error(await r.text());
+    return await r.json();
+  } finally { clearTimeout(timer); }
 }
 
-// Throttles a rapidly-firing slider (drag) to one /set call per ~150ms,
-// always sending the latest value (trailing edge) so a fast drag doesn't
-// flood the SPI bus with intermediate wiper/frequency writes.
-function throttle(fn, ms) {
-  let timer = null, pendingArg = null;
-  return (arg) => {
-    pendingArg = arg;
-    if (timer) return;
-    timer = setTimeout(() => { fn(pendingArg); timer = null; }, ms);
+// Apply locally at once, then send. Only one request is in flight at a time;
+// changes made meanwhile (e.g. dragging) are merged into the next one.
+function change(c) {
+  if (!s) return;
+  seq++;
+  Object.assign(s, c);
+  pending = Object.assign(pending || {}, c);
+  render();
+  flush();
+}
+async function flush() {
+  if (sending || !pending) return;
+  sending = true;
+  const body = new URLSearchParams();
+  for (const k in pending)
+    body.set(k, k === 'enabled' || k === 'relay' ? (pending[k] ? 1 : 0) : pending[k]);
+  pending = null;
+  const mine = seq;
+  try {
+    const r = await request('/set', {method: 'POST', body});
+    if (mine === seq) { s = r; render(); }
+    link(true);
+  } catch (e) { link(false); }     // the next poll restores the real settings
+  sending = false;
+  flush();
+}
+async function poll() {
+  if (!sending && !pending) {
+    const mine = seq;
+    try {
+      const r = await request('/state');
+      if (mine === seq) { s = r; render(); }
+      link(true);
+    } catch (e) { link(false); }
+  }
+  setTimeout(poll, 300);
+}
+
+document.querySelectorAll('[data-wave]').forEach(b => b.onclick = () => {
+  if (s && pcb() && b.id === 'third') change({relay: !s.relay});
+  else change({wave: b.dataset.wave});
+});
+$('power').onclick = () => s && change({enabled: !s.enabled});
+$('fR').oninput = e => {
+  if (!s) return;
+  const hz = s.fmin * Math.pow(s.fmax / s.fmin, e.target.value / 1000);
+  change({freq: Math.min(s.fmax, Math.max(s.fmin, Number(hz.toPrecision(2))))});
+};
+$('aR').oninput = e => change({gain: Number(e.target.value)});
+$('oR').oninput = e => change({offset: Number(e.target.value)});
+function typed(id, fn) {
+  $(id).onchange = e => {
+    const v = parseFloat(e.target.value);
+    e.target.blur();                        // so render() may rewrite the box
+    if (s && isFinite(v)) fn(v); else if (s) render();
   };
 }
-
-const setFreqThrottled   = throttle(v => sendSet({ freq: v }), 150);
-const setGainThrottled   = throttle(v => sendSet({ gain: v }), 150);
-const setOffsetThrottled = throttle(v => sendSet({ offset: v }), 150);
-
-function freqSliderMoved(v) {
-  document.getElementById('freqNum').value = v;
-  setFreqThrottled(v);
+// Setting (0-255) <-> shown value. PCB mode: amplitude = pot code as % of the
+// DDS output (code/256), DC = offset DAC volts (DAC code = setting * 257).
+const clamp255 = v => Math.min(255, Math.max(0, Math.round(v)));
+const toAmp = g => pcb() ? (g * 100 / 256).toFixed(1) : (g * s.vref / 255).toFixed(2);
+const toDc  = o => pcb() ? (o * 257 * s.pcbVref / 65536).toFixed(3) : (o * s.vref / 255).toFixed(2);
+typed('fN', v => change({freq: Math.min(s.fmax, Math.max(s.fmin, v))}));
+typed('aN', v => change({gain: clamp255(pcb() ? v * 256 / 100 : v * 255 / s.vref)}));
+typed('oN', v => change({offset: clamp255(pcb() ? v * 65536 / s.pcbVref / 257 : v * 255 / s.vref)}));
+function showTheme() {
+  $('theme').textContent = document.body.classList.contains('light') ? 'Dark mode' : 'Light mode';
 }
-function setFreq(v) {
-  document.getElementById('freqSlider').value = v;
-  document.getElementById('freqNum').value = v;
-  sendSet({ freq: v });
-}
-function gainSliderMoved(v) {
-  document.getElementById('gainVal').textContent = v;
-  setGainThrottled(v);
-}
-function setGain(v) { sendSet({ gain: v }); }
-function offsetSliderMoved(v) {
-  document.getElementById('offsetVal').textContent = v;
-  setOffsetThrottled(v);
-}
-function setOffset(v) { sendSet({ offset: v }); }
-
-function toggleEnabled() {
-  lastEnabled = !lastEnabled;
-  sendSet({ enabled: lastEnabled ? '1' : '0' });
-}
-
-// Polls the device every 200ms rather than using a push mechanism
-// (WebSocket/SSE) -- simplest approach given the existing single-page,
-// no-filesystem architecture; a command sent via /set takes effect well
-// within one poll interval.
-async function poll() {
-  try {
-    const r = await fetch('/state');
-    const s = await r.json();
-    const fStr = s.freq >= 1000 ? (s.freq/1000).toFixed(3)+' kHz' : s.freq.toFixed(1)+' Hz';
-    info.textContent =
-      (s.enabled ? 'ON' : 'OFF') +
-      '  |  ' + s.wave +
-      '  |  ' + fStr +
-      '  |  Gain ' + s.gain +
-      '  |  Offset ' + s.offset;
-    drawWave(s.wave);
-    lastEnabled = s.enabled;
-
-    modeEl.textContent = s.remote ? 'REMOTE' : 'LOCAL';
-    modeEl.classList.toggle('remote', s.remote);
-
-    document.querySelectorAll('#waveBtns button').forEach(b => {
-      b.classList.toggle('active', b.textContent.toUpperCase() === s.wave);
-    });
-    if (!dragging.has('freqSlider')) {
-      document.getElementById('freqSlider').value = s.freq;
-      document.getElementById('freqNum').value = Math.round(s.freq);
-    }
-    if (!dragging.has('gainSlider')) {
-      document.getElementById('gainSlider').value = s.gain;
-      document.getElementById('gainVal').textContent = s.gain;
-    }
-    if (!dragging.has('offsetSlider')) {
-      document.getElementById('offsetSlider').value = s.offset;
-      document.getElementById('offsetVal').textContent = s.offset;
-    }
-  } catch(e) {}
-  setTimeout(poll, 200);
-}
+$('theme').onclick = () => {
+  const light = document.body.classList.toggle('light');
+  localStorage.setItem('theme', light ? 'light' : 'dark');
+  showTheme();
+  if (s) draw();
+};
+showTheme();
 poll();
 </script>
 </body>
 </html>
 )rawhtml";
 
-// ── Handler helpers ──────────────────────────────────────────────────────────
+// ── Handlers ─────────────────────────────────────────────────────────────────
 
-/// Serves the static dashboard page (GET /).
 static void handleRoot() {
+    server.sendHeader("Cache-Control", "no-store");   // never show a stale page after reflashing
     server.send_P(200, "text/html", PAGE_HTML);
 }
 
-/// Serves the current generator state as JSON (GET /state), polled by the
-/// dashboard's JS every 200ms.
 static void handleState() {
-    char buf[160];
+    char buf[320];
     snprintf(buf, sizeof(buf),
-        "{\"freq\":%.2f,\"wave\":\"%s\",\"gain\":%u,\"offset\":%u,\"enabled\":%s,\"remote\":%s}",
-        gState.freqHz,
-        waveformName(gState.waveform),
-        gState.gain,
-        gState.offset,
-        gState.enabled ? "true" : "false",
-        gState.remote  ? "true" : "false");
+        "{\"freq\":%.3f,\"wave\":\"%s\",\"gain\":%u,\"offset\":%u,\"enabled\":%s,"
+        "\"rate\":%lu,\"vref\":%.2f,\"fmin\":%.1f,\"fmax\":%.1f,"
+        "\"mode\":\"%s\",\"link\":%s,\"relay\":%s,\"pcbVref\":%.2f}",
+        gDac->getFrequency(), waveformName(gDac->getWaveform()),
+        (unsigned)gDac->getGain(), (unsigned)gDac->getOffset(),
+        gDac->isEnabled() ? "true" : "false",
+        (unsigned long)DAC_SAMPLE_RATE_HZ, DAC_VREF, GEN_FREQ_MIN, genFreqMax(),
+        pcbMode() ? "pcb" : "local", gLink->connected() ? "true" : "false",
+        gLink->relay() ? "true" : "false", PCB_DAC_VREF);
     server.send(200, "application/json", buf);
 }
 
-/// Reverse of waveformName(): parses a dashboard-supplied waveform string.
-/// @return true if `s` matched a known waveform (out-param `w` written); false otherwise.
-static bool parseWaveformArg(const String& s, Waveform& w) {
-    if (s == "SINE")     { w = Waveform::SINE;     return true; }
-    if (s == "TRIANGLE") { w = Waveform::TRIANGLE;  return true; }
-    if (s == "SQUARE")   { w = Waveform::SQUARE;    return true; }
-    return false;
+/// Parse a numeric request argument; false if it is malformed or out of range.
+static bool numArg(const char* name, float lo, float hi, float& out) {
+    const String str = server.arg(name);
+    char* end = nullptr;
+    out = strtof(str.c_str(), &end);
+    return end != str.c_str() && *end == '\0' && isfinite(out) && out >= lo && out <= hi;
 }
 
-/// Accepts a new control command from the dashboard (POST/GET /set), e.g.
-/// `/set?freq=440&wave=SINE&gain=200&offset=128&enabled=1`. Any subset of
-/// the five parameters may be present; recognized ones are staged into
-/// gPendingCmd for main.cpp to pick up via WebUI::pollCommand() on its next
-/// loop() iteration -- this handler never touches the DDS/pots directly.
+/// Everything is validated before anything is applied.
 static void handleSet() {
-    GenCommand cmd;
-    bool anyValid   = false;
-    bool anyInvalid = false;
+    const bool hasF = server.hasArg("freq"), hasW = server.hasArg("wave"),
+               hasG = server.hasArg("gain"), hasO = server.hasArg("offset"),
+               hasE = server.hasArg("enabled"), hasR = server.hasArg("relay");
+    float f = 0, g = 0, o = 0, e = 0, r = 0;
+    int w = -1;
+    if (hasW)
+        for (int i = 0; i < 3; i++)
+            if (server.arg("wave") == waveformName((Waveform)i)) w = i;
+    if (pcbMode() && w == (int)Waveform::SQUARE) w = -1;   // the PCB has no square
 
-    if (server.hasArg("freq")) {
-        float hz = server.arg("freq").toFloat();
-        if (hz > 0.0f) {
-            cmd.hasFreq = true;
-            cmd.freq    = constrain(hz, DDS_FREQ_MIN, DDS_FREQ_MAX);
-            anyValid    = true;
-        } else {
-            anyInvalid = true;
-        }
-    }
-    if (server.hasArg("wave")) {
-        Waveform w;
-        if (parseWaveformArg(server.arg("wave"), w)) {
-            cmd.hasWave = true;
-            cmd.wave    = w;
-            anyValid    = true;
-        } else {
-            anyInvalid = true;
-        }
-    }
-    if (server.hasArg("gain")) {
-        cmd.hasGain = true;
-        cmd.gain    = (uint8_t)constrain(server.arg("gain").toInt(), 0, 255);
-        anyValid    = true;
-    }
-    if (server.hasArg("offset")) {
-        cmd.hasOffset = true;
-        cmd.offset    = (uint8_t)constrain(server.arg("offset").toInt(), 0, 255);
-        anyValid      = true;
-    }
-    if (server.hasArg("enabled")) {
-        String v = server.arg("enabled");
-        cmd.hasEnabled = true;
-        cmd.enabled    = (v == "1" || v == "true");
-        anyValid       = true;
-    }
-
-    if (!anyValid) {
-        server.send(400, "application/json", "{\"ok\":false,\"error\":\"no recognized parameters\"}");
+    if (!(hasF || hasW || hasG || hasO || hasE || hasR) || (hasW && w < 0) ||
+        (hasF && !numArg("freq", GEN_FREQ_MIN, genFreqMax(), f)) ||
+        (hasG && !numArg("gain", 0, 255, g)) ||
+        (hasO && !numArg("offset", 0, 255, o)) ||
+        (hasE && !numArg("enabled", 0, 1, e)) ||
+        (hasR && !numArg("relay", 0, 1, r))) {
+        server.send(400, "text/plain", "bad value");
         return;
     }
-
-    // Overwrite any not-yet-consumed previous command rather than queueing --
-    // only the latest requested state matters (same "only apply what's
-    // current" philosophy as main.cpp's diff-against-hardware writes).
-    gPendingCmd    = cmd;
-    gHasPendingCmd = true;
-
-    server.send(200, "application/json",
-        anyInvalid ? "{\"ok\":true,\"warning\":\"some parameters ignored\"}"
-                   : "{\"ok\":true}");
+    if (hasF) gDac->setFrequency(f);
+    if (hasW) gDac->setWaveform((Waveform)w);
+    if (hasG) gDac->setGain((uint8_t)lroundf(g));
+    if (hasO) gDac->setOffset((uint8_t)lroundf(o));
+    if (hasE) gDac->setEnabled(e >= 0.5f);
+    if (hasR) gLink->setRelay(r >= 0.5f);
+    gChanged = true;
+    handleState();
 }
 
 // ── Public API ───────────────────────────────────────────────────────────────
 
-void WebUI::begin(const GenState& initialState) {
-    // Note: state is tracked in the file-scope `gState` (read by the free
-    // handler functions below), not in the `_state` member declared in
-    // webui.h -- `_state` is currently unused/write-only dead storage.
-    gState = initialState;
-
-    // softAP (rather than joining an existing network) so the dashboard is
-    // reachable anywhere with no router/credentials setup beyond connecting
-    // to this device's own AP.
+void WebUI::begin(DacWave& dac, FuncGenLink& link) {
+    gDac = &dac;
+    gLink = &link;
     WiFi.softAP(WIFI_AP_SSID, WIFI_AP_PASS);
     Serial.printf("[WIFI] AP up  SSID=%s  IP=%s\n",
                   WIFI_AP_SSID, WiFi.softAPIP().toString().c_str());
 
     server.on("/",      handleRoot);
     server.on("/state", handleState);
-    // Accept both methods: POST is the semantically-correct verb for a
-    // state-changing request (and what the dashboard's JS uses), GET is
-    // additionally registered so the endpoint is trivially testable from a
-    // browser address bar or a plain `curl` during bring-up.
     server.on("/set",   HTTP_POST, handleSet);
-    server.on("/set",   HTTP_GET,  handleSet);
     server.begin();
 }
 
-void WebUI::update(const GenState& s) {
-    // handleState() reads the file-scope gState (not _state) since it's a
-    // free function registered as a server callback and has no access to
-    // this WebUI instance.
-    gState = s;
-}
-
-void WebUI::handle() {
-    // Non-blocking: processes at most one pending client request per call,
-    // so it's safe (and required) to call this every main-loop iteration.
-    server.handleClient();
-}
-
-bool WebUI::pollCommand(GenCommand& cmd) {
-    // handleSet() writes the file-scope gPendingCmd (not a member) for the
-    // same reason update()/handleState() use gState -- server callbacks are
-    // free functions with no access to this WebUI instance.
-    if (!gHasPendingCmd) return false;
-    cmd = gPendingCmd;
-    gHasPendingCmd = false;
-    return true;
+bool WebUI::handle() {
+    server.handleClient();   // non-blocking; at most one request per call
+    const bool changed = gChanged;
+    gChanged = false;
+    return changed;
 }
