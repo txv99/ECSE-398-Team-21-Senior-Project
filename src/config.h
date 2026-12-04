@@ -23,10 +23,11 @@
 // ── UART link to the FuncGenPCB ESP32 (115200 8N1, see FUNCGEN-LINK.md) ───────
 // GPIO16/17 (the usual UART2 pins) drive this board's RGB LED and are not on a
 // header, so the link uses two header pins instead:
-//   TX = GPIO21: SPI header P3 pin 4 (SPI_CS; the SD card uses GPIO5 for its CS)
+//   TX = GPIO23: SPI header P3 pin 1 (SPI_MOSI, shared with the unused SD slot,
+//                10k pull-up; the SD card ignores it because its CS, GPIO5, stays high)
 //   RX = GPIO32: I2C header P4 pin 2 (IIC_SDA, 10k pull-up R34 to 3.3 V)
 //   GND:         I2C header P4 pin 4
-#define PIN_LINK_TX  21
+#define PIN_LINK_TX  23
 #define PIN_LINK_RX  32
 #define LINK_BAUD    115200UL
 

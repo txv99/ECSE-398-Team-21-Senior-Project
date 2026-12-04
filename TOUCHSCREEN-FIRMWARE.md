@@ -50,7 +50,7 @@ Defined centrally in `src/config.h`:
 | Touch CS           | 33   | XPT2046 |
 | Audio amp enable   | 4    | Held HIGH = amp off |
 | BOOT button        | 0    | Hold 2 s while running to recalibrate touch |
-| FuncGenPCB link TX | 21   | SPI header P3 pin 4 → FuncGenPCB GPIO16 (see FUNCGEN-LINK.md) |
+| FuncGenPCB link TX | 23   | SPI header P3 pin 1 → FuncGenPCB GPIO16 (see FUNCGEN-LINK.md) |
 | FuncGenPCB link RX | 32   | I2C header P4 pin 2 ← FuncGenPCB GPIO17; GND on P4 pin 4 |
 
 ## Firmware Architecture
