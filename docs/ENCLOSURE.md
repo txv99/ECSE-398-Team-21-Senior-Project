@@ -13,7 +13,7 @@ The current touchscreen case, the earlier tray files, and how to print them.
 | Display window | about 76 × 52 mm at the face, stepping to 85 × 56 mm just behind it |
 | Front screw holes | 4 × 3 mm, at the corners of the bezel |
 
-The file is a single closed body exported from the CAD assembly. There is no editable source in the repo yet ([E4](OPEN-ITEMS.md#enclosure)). Whether the FuncGenPCB fits inside has not been checked ([E2](OPEN-ITEMS.md#enclosure)). The PCB is 105 × 64 mm, so test-fit before relying on it.
+**CAD source:** [Onshape document](https://cad.onshape.com/documents/54de4487b129bc7e4ee9ddd9/w/2f0d7c13b7eb3c93fca7b993/e/aa95a1608914b2bb6e26ce1f). Open it to edit the case or export other formats (STEP, Parasolid). The STL in this repo is a single closed body exported from that assembly. Whether the FuncGenPCB fits inside has not been checked ([E2](OPEN-ITEMS.md#enclosure)). The PCB is 105 × 64 mm, so test-fit before relying on it.
 
 ## Earlier tray files (superseded)
 

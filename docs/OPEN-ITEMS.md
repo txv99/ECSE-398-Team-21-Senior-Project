@@ -46,7 +46,7 @@ Priority key: **High** blocks a working device or risks damage. **Medium** block
 | E1 | Medium | **No enclosure for the FuncGenPCB yet.** The touchscreen has its own case (`Touchscreen Case.stl`, added 2026-12-10). The older `Tray V1/V2.stl` files were made for the OLED, knob and button front panel and don't fit this build. | Design a housing for the PCB with a panel BNC and a USB-C opening, or confirm the PCB fits inside the touchscreen case. Measurements are in [ENCLOSURE.md](ENCLOSURE.md). |
 | E2 | High | **PCB doesn't fit the tray as drawn.** The tray's inside is about 105.2 × 70.2 mm. The PCB is 105 × 64 mm, which leaves 0.2 mm in length, and the four corner screw bosses sit where the PCB's corners would go. | Lengthen the tray, or move the bosses, when redesigning. Also needs P1 (mounting holes). |
 | E3 | Medium | **The tray's single wall slot (13.6 × 8 mm) isn't checked against J6 or J9.** | Check it against J6's position when redesigning. |
-| E4 | Medium | **No source CAD.** Only STL exports are in the repo. The two `Tray` files are in meters (they import 1000× too small); the touchscreen case is in millimeters. | Commit the source file (Fusion 360, Onshape, etc.) for the touchscreen case. |
+| E4 | Low | **No source CAD for the older trays.** The touchscreen case's source is in [Onshape](https://cad.onshape.com/documents/54de4487b129bc7e4ee9ddd9/w/2f0d7c13b7eb3c93fca7b993/e/aa95a1608914b2bb6e26ce1f). The two `Tray` STLs have no source and are in meters (they import 1000× too small). | Nothing needed unless the trays are reused. |
 
 ## Firmware
 
