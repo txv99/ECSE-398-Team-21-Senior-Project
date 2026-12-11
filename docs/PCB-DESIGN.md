@@ -143,7 +143,7 @@ The board has no controlled-impedance traces, so a fab's standard 4-layer stacku
 
 ## Changing the design
 
-1. Pull the latest `Nick` branch. Close KiCad on other computers: committed `.lck` files mean someone had it open ([P5](OPEN-ITEMS.md#pcb-files)).
+1. Pull the latest `Nick` branch. Make sure nobody else has the project open in KiCad, so two people don't edit the same files.
 2. **Schematic:** edit, then **Inspect → Electrical Rules Checker**. Fix every error. The 18 current warnings are library-table warnings ([P3](OPEN-ITEMS.md#pcb-files)).
 3. Give every new part an `MPN` field, so it appears in the BOM. Use the part's exact MPN with no leading space or manufacturer prefix.
 4. **PCB:** **Tools → Update PCB from Schematic** (F8). Place, route, and refill zones (B).

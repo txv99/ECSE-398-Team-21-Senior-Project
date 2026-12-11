@@ -29,7 +29,6 @@ Priority key: **High** blocks a working device or risks damage. **Medium** block
 | P2 | Medium | **DRC warnings.** 10 silkscreen-overlap, 10 silk-over-copper, 3 footprint-differs-from-library, 1 dangling via and 1 dangling track. No errors and no unrouted nets. | Remove the dangling via and track. Move the silkscreen. Update or accept the three changed footprints. |
 | P3 | Low | **ERC warnings.** 11 footprint-link and 7 library-symbol warnings, no errors. They come from symbols whose library isn't in a project library table. | Add a project `sym-lib-table` that points to `SeniorProj.kicad_sym` (see [PCB-DESIGN.md](PCB-DESIGN.md#libraries)). |
 | P4 | Low | **Schematic field typos.** C61's value reads `47` (should be 47 µF) and C64's reads `20uF` (the MPN is 22 µF). Many MPN fields have leading spaces or a manufacturer name in front. ICs and connectors have no MPN field. | Fix in KiCad. [BOM.md](BOM.md) already has the corrected values. |
-| P5 | Low | **Editor files in git.** `~*.lck` lock files, `.kicad_prl` files, `.history/`, `SeniorProj.bak` and `FuncGenPCB.before-repair.kicad_pcb` are committed. | Delete them and add `*.lck`, `*.kicad_prl`, `*.bak` and `.history/` to `.gitignore`. |
 
 ## Parts and BOM
 
@@ -44,10 +43,10 @@ Priority key: **High** blocks a working device or risks damage. **Medium** block
 
 | # | Priority | Item | Next action |
 | --- | --- | --- | --- |
-| E1 | High | **Enclosure is for the old design.** `Tray V1.stl` and `Tray V2.stl` (September 2026) were made for the OLED, four-button, three-knob front panel. The lid has a 25 × 16.7 mm display window, three 7.4 mm knob holes and three 4 mm button holes. Nothing fits the 3.5" touchscreen. | Redesign the lid for the E32R35T display, panel BNC and USB-C. Measurements of the current files are in [ENCLOSURE.md](ENCLOSURE.md). |
+| E1 | Medium | **No enclosure for the FuncGenPCB yet.** The touchscreen has its own case (`Touchscreen Case.stl`, added 2026-12-10). The older `Tray V1/V2.stl` files were made for the OLED, knob and button front panel and don't fit this build. | Design a housing for the PCB with a panel BNC and a USB-C opening, or confirm the PCB fits inside the touchscreen case. Measurements are in [ENCLOSURE.md](ENCLOSURE.md). |
 | E2 | High | **PCB doesn't fit the tray as drawn.** The tray's inside is about 105.2 × 70.2 mm. The PCB is 105 × 64 mm, which leaves 0.2 mm in length, and the four corner screw bosses sit where the PCB's corners would go. | Lengthen the tray, or move the bosses, when redesigning. Also needs P1 (mounting holes). |
 | E3 | Medium | **The tray's single wall slot (13.6 × 8 mm) isn't checked against J6 or J9.** | Check it against J6's position when redesigning. |
-| E4 | Medium | **No source CAD.** Only STL exports are in the repo, and they are in meters (they import 1000× too small). | Commit the source file (Fusion 360, Onshape, etc.) with the next version, and export STLs in millimeters. |
+| E4 | Medium | **No source CAD.** Only STL exports are in the repo. The two `Tray` files are in meters (they import 1000× too small); the touchscreen case is in millimeters. | Commit the source file (Fusion 360, Onshape, etc.) for the touchscreen case. |
 
 ## Firmware
 
@@ -64,3 +63,6 @@ Priority key: **High** blocks a working device or risks damage. **Medium** block
 | --- | --- | --- |
 | — | DDS, digital pot, offset DAC and bias amplifier verified on the bench | 2026-11-30 ([TEST-RESULTS.md](../funcgen-pcb-firmware/TEST-RESULTS.md)) |
 | — | Touchscreen link TX moved from GPIO21 (P3 pin 4) to GPIO23 (P3 pin 1) | 2026-12-04 |
+| P5 | Editor and backup files removed from git, and ignored in `.gitignore` | 2026-12-10 |
+| — | Location data removed from the bring-up photos | 2026-12-10 |
+| — | License added: MIT (firmware), CERN-OHL-P v2 (hardware) | 2026-12-10 |

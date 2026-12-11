@@ -1,4 +1,14 @@
-# ESP32 Function Generator — Team 21 Senior Project
+# Open-Source Function Generator
+
+ECSE 398 Senior Design, Team 21, Case Western Reserve University. Presented at the Intersections poster symposium on December 4, 2026.
+
+- **Team:** Luca C. Boyd, Nicholas F. Salamone, Tharun Viswanathan
+- **Faculty advisor:** Dr. Steve Majerus
+- **Course instructor:** Prof. Osama AlKhateeb
+
+Most bench function generators don't publish their schematics or firmware. This one does: the schematic, PCB layout, firmware, BOM, enclosure and build guide are all in this repository, under open licenses ([License](#license)).
+
+![FuncGenPCB with the ESP32 DevKit during bring-up](funcgen-pcb-firmware/images/00_board_setup.jpg)
 
 A bench function generator made of two boards:
 
@@ -11,7 +21,7 @@ A bench function generator made of two boards:
 | [kicad-files/FuncGenPCB/](kicad-files/FuncGenPCB/) | KiCad 10 schematic and PCB |
 | [funcgen-pcb-firmware/](funcgen-pcb-firmware/) | Firmware for the FuncGenPCB's ESP32 (`FuncGenControl`), bench guide, bring-up test results, link protocol |
 | [src/](src/) and `platformio.ini` | Firmware for the touchscreen |
-| [enclosure/stl-files/](enclosure/stl-files/) | 3D-print files (for an earlier front panel, see step 8) |
+| [enclosure/stl-files/](enclosure/stl-files/) | 3D-print files: the touchscreen case, and two older tray files (see step 8) |
 
 ## Status (2026-12-04)
 
@@ -23,7 +33,7 @@ A bench function generator made of two boards:
 | Output amplifier, gain relay, SMA/BNC output | Not tested yet |
 | USB-C PD power input | Not tested yet. Bring-up used a bench 12 V supply. |
 | Touchscreen firmware and UART link | Working |
-| Enclosure | The existing files are for an earlier design and don't fit |
+| Enclosure | Touchscreen case printed and in use. No housing for the PCB yet. |
 
 Everything unfinished is listed in **[docs/OPEN-ITEMS.md](docs/OPEN-ITEMS.md)**. Read it before ordering anything.
 
@@ -94,9 +104,9 @@ Open `kicad-files/FuncGenPCB/FuncGenPCB.kicad_pro`. **[docs/PCB-DESIGN.md](docs/
 
 **[docs/ENCLOSURE.md](docs/ENCLOSURE.md)** has:
 
-- measurements of the existing tray and lid
-- what a redesign needs for the touchscreen and this PCB
-- how to import the STLs (they're in meters)
+- the touchscreen case (`Touchscreen Case.stl`) and its measurements
+- measurements of the older tray and lid, and what a PCB housing still needs
+- how to import the STLs (the touchscreen case is in millimeters, the older trays in meters)
 - print settings, and heat-set inserts for the lid screws
 
 ### 9. Final assembly
@@ -133,3 +143,17 @@ Open `kicad-files/FuncGenPCB/FuncGenPCB.kicad_pro`. **[docs/PCB-DESIGN.md](docs/
 | [funcgen-pcb-firmware/LINK-PROTOCOL.md](funcgen-pcb-firmware/LINK-PROTOCOL.md) | UART and USB command set |
 | [TOUCHSCREEN-FIRMWARE.md](TOUCHSCREEN-FIRMWARE.md) · [RUNNING.md](RUNNING.md) · [FUNCGEN-LINK.md](FUNCGEN-LINK.md) | Touchscreen firmware design, build steps, and the link to the FuncGenPCB |
 | [docs/archive/early-design-notes.md](docs/archive/early-design-notes.md) | The pre-layout hardware notes that used to be in this readme (superseded) |
+
+## License
+
+- **Firmware and software** (`src/`, `data/`, `platformio.ini`, the sketches in `funcgen-pcb-firmware/`, and `docs/bom/make_bom.py`): [MIT](LICENSE).
+- **Hardware design files and documentation** (`kicad-files/`, `enclosure/`, `docs/`, and the other documents and images): [CERN Open Hardware Licence v2, Permissive](LICENSE-HARDWARE) (CERN-OHL-P-2.0).
+
+Copyright © 2026 Luca C. Boyd, Nicholas F. Salamone, Tharun Viswanathan.
+
+**Not covered by these licenses:**
+
+- The manufacturer 3D models in `kicad-files/FuncGenPCB/3dmods/` remain under their suppliers' terms.
+- The USB-C connector footprint (from SnapEDA) remains under its supplier's terms.
+- Footprints based on the KiCad standard library remain under the KiCad library license.
+- The Case Western Reserve University and IEEE logos on the silkscreen are trademarks of their owners.

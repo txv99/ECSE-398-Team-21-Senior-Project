@@ -3,3 +3,15 @@
 .vscode/c_cpp_properties.json
 .vscode/launch.json
 .vscode/ipch
+
+# KiCad editor and backup files
+*.lck
+*.kicad_prl
+*.bak
+*-backups/
+.history/
+_restore_backup*/
+*.before-repair.kicad_pcb
+
+# macOS
+.DS_Store

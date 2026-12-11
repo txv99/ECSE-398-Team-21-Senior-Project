@@ -1,10 +1,23 @@
 # 3D-printed enclosure
 
-How to print the enclosure, and what has to change before it fits the current electronics.
+The current touchscreen case, the earlier tray files, and how to print them.
 
-## Status: needs a redesign first
+## Touchscreen case (current)
 
-The two files in `enclosure/stl-files/` date from September 2026, before the PCB layout existed. They were made for the earlier front panel (a small OLED, three knobs and three buttons). They **don't fit** the current build ([E1–E4](OPEN-ITEMS.md#enclosure)):
+`enclosure/stl-files/Touchscreen Case.stl` is the 3D-printed case used for the touchscreen controller at the December 2026 demo. It is saved in **millimeters**, unlike the older tray files below.
+
+| Feature | Measurement (from the STL) |
+| --- | --- |
+| Outside | 110.4 × 73.4 × 43.0 mm |
+| Walls | 2.0 mm (inside about 106.4 × 69.4 mm) |
+| Display window | about 76 × 52 mm at the face, stepping to 85 × 56 mm just behind it |
+| Front screw holes | 4 × 3 mm, at the corners of the bezel |
+
+The file is a single closed body exported from the CAD assembly. There is no editable source in the repo yet ([E4](OPEN-ITEMS.md#enclosure)). Whether the FuncGenPCB fits inside has not been checked ([E2](OPEN-ITEMS.md#enclosure)). The PCB is 105 × 64 mm, so test-fit before relying on it.
+
+## Earlier tray files (superseded)
+
+The two `Tray` files in `enclosure/stl-files/` date from September 2026, before the PCB layout existed. They were made for the earlier front panel (a small OLED, three knobs and three buttons). They **don't fit** the current build ([E1–E4](OPEN-ITEMS.md#enclosure)):
 
 - The lid has no cut-out for the 3.5" touchscreen, the panel BNC or USB-C.
 - The tray's inside is 105.2 × 70.2 mm. The PCB is 105 × 64 mm, which leaves 0.2 mm in length, and the corner screw bosses are where the PCB's corners would go.
@@ -13,7 +26,7 @@ The two files in `enclosure/stl-files/` date from September 2026, before the PCB
 
 You can still print them to check fit, or as a starting point. The measurements below are taken from the STL files, so a redesign can start from them.
 
-## The current files
+## Tray file measurements
 
 All coordinates are in millimeters from the part's corner, with X along the 110 mm side and Y along the 75 mm side.
 
@@ -51,7 +64,7 @@ For a version that fits this build:
 
 ### 1. Import and scale
 
-The STLs are saved in **meters**, so they import 1000× too small (0.11 mm instead of 110 mm). Most slicers ask whether to convert. Answer yes, or scale by 1000 % by hand. Check that the tray shows as 110 × 75 × 37.5 mm before slicing.
+The touchscreen case is in millimeters and imports at the right size. The two `Tray` STLs are saved in **meters**, so they import 1000× too small (0.11 mm instead of 110 mm). Most slicers ask whether to convert. Answer yes, or scale by 1000 % by hand. Check that the tray shows as 110 × 75 × 37.5 mm before slicing.
 
 ### 2. Orientation
 
